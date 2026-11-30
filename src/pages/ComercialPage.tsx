@@ -462,6 +462,15 @@ export default function ComercialPage() {
     );
   }, [baseElegivel, campanhaProfissoes]);
 
+  const campanhaAniversariantes = useMemo(() => {
+    if (campanhaMes === "all") return [];
+    return baseElegivel.filter(
+      (a) =>
+        a.dataNascimentoDate &&
+        String(a.dataNascimentoDate.getMonth() + 1) === campanhaMes,
+    );
+  }, [baseElegivel, campanhaMes]);
+
   const getProfissaoExportFilename = () => {
     const dateStr = new Date().toISOString().slice(0, 10);
     if (campanhaProfissoes.length === 0) {
