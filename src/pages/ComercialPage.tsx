@@ -1,10 +1,30 @@
 import { useMemo, useState } from "react";
-import { Calendar, Download, Flame, Target, ChevronDown, ChevronUp, GraduationCap } from "lucide-react";
+import {
+  Calendar,
+  Download,
+  Flame,
+  Target,
+  ChevronDown,
+  ChevronUp,
+  GraduationCap,
+  Briefcase,
+  Check,
+  X,
+  Search,
+  Phone,
+} from "lucide-react";
 import { useSheetsData, allPosRows, getCol, parseDateBR } from "@/lib/sheets";
 import oldFormDataRaw from "@/data/oldForm.json";
 import { StatCard } from "@/components/StatCard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -64,6 +84,14 @@ const FORMACAO_OPTIONS = [
   "Engenharia Agrícola",
   "Engenharia Civil",
   "Engenharia Cartográfica e de Agrimensura",
+  "Engenharia Química",
+  "Engenharia de Minas",
+  "Engenharia Elétrica",
+  "Engenharia Mecânica",
+  "Engenharia de Produção",
+  "Engenharia Hídrica",
+  "Engenharia de Pesca",
+  "Engenharia Geológica",
   "Geografia",
   "Geologia",
   "Ciências Biológicas",
@@ -102,7 +130,15 @@ function matchFormacao(raw: string): string {
   if (v.includes("ambiental")) return "Engenharia Ambiental";
   if (v.includes("florestal")) return "Engenharia Florestal";
   if (v.includes("agronom")) return "Engenharia Agronômica";
-  if (v.includes("civil")) return "Engenharia Civil";
+  if (v.includes("civil") || v.includes("cvil")) return "Engenharia Civil";
+  if (v.includes("quimic") && v.includes("engenh")) return "Engenharia Química";
+  if (v.includes("minas") && v.includes("engenh")) return "Engenharia de Minas";
+  if (v.includes("eletric") && v.includes("engenh")) return "Engenharia Elétrica";
+  if (v.includes("hidric") && v.includes("engenh")) return "Engenharia Hídrica";
+  if (v.includes("mecanic") && v.includes("engenh")) return "Engenharia Mecânica";
+  if (v.includes("producao") && v.includes("engenh")) return "Engenharia de Produção";
+  if (v.includes("pesca") && v.includes("engenh")) return "Engenharia de Pesca";
+  if (v.includes("geologic") && v.includes("engenh")) return "Engenharia Geológica";
   if (v.includes("biolog")) return "Ciências Biológicas";
   if (v.includes("geografia")) return "Geografia";
   if (v.includes("geologia")) return "Geologia";
@@ -344,36 +380,107 @@ export default function ComercialPage() {
   ];
 
   const [campanhaMes, setCampanhaMes] = useState<string>(String(mesAtual));
-  const [campanhaProfissao, setCampanhaProfissao] = useState<string>("all");
+  const [campanhaProfissoes, setCampanhaProfissoes] = useState<string[]>([]);
+  const [menuProfissaoOpen, setMenuProfissaoOpen] = useState(false);
+  const [buscaProfissao, setBuscaProfissao] = useState("");
   const [campanhaTab, setCampanhaTab] = useState<"profissao" | "aniversario">("profissao");
 
   const profissoesUnicas = useMemo(() => {
     const presentes = new Set<string>();
     for (const a of baseElegivel) if (a.formacao) presentes.add(a.formacao);
-    return FORMACAO_OPTIONS.filter((o) => presentes.has(o));
+    const standard = FORMACAO_OPTIONS.filter((o) => presentes.has(o));
+    const others = Array.from(presentes)
+      .filter((p) => !(FORMACAO_OPTIONS as readonly string[]).includes(p))
+      .sort((a, b) => a.localeCompare(b, "pt-BR"));
+    return [...standard, ...others];
   }, [baseElegivel]);
 
-  const campanhaProfissaoAlunos = useMemo(
-    () =>
-      baseElegivel.filter(
-        (a) => campanhaProfissao === "all" || a.formacao === campanhaProfissao,
-      ),
-    [baseElegivel, campanhaProfissao],
+  const contagemPorProfissao = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const a of baseElegivel) {
+      if (a.formacao) {
+        counts[a.formacao] = (counts[a.formacao] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [baseElegivel]);
+
+  const isEngenharia = (nome: string) =>
+    stripAccents(nome).includes("engenhar") || stripAccents(nome).includes("agrimens");
+
+  const engenhariasDisponiveis = useMemo(
+    () => profissoesUnicas.filter(isEngenharia),
+    [profissoesUnicas]
   );
 
-  const campanhaAniversariantes = useMemo(() => {
-    if (campanhaMes === "all") return [];
-    return baseElegivel.filter(
-      (a) =>
-        a.dataNascimentoDate &&
-        String(a.dataNascimentoDate.getMonth() + 1) === campanhaMes,
+  const isTodasEngenharias = useMemo(() => {
+    if (campanhaProfissoes.length === 0 || engenhariasDisponiveis.length === 0) return false;
+    return (
+      campanhaProfissoes.length === engenhariasDisponiveis.length &&
+      engenhariasDisponiveis.every((e) => campanhaProfissoes.includes(e))
     );
-  }, [baseElegivel, campanhaMes]);
+  }, [campanhaProfissoes, engenhariasDisponiveis]);
+
+  const profissoesFiltradasNoMenu = useMemo(() => {
+    if (!buscaProfissao.trim()) return profissoesUnicas;
+    const q = stripAccents(buscaProfissao);
+    return profissoesUnicas.filter((p) => stripAccents(p).includes(q));
+  }, [profissoesUnicas, buscaProfissao]);
+
+  const selecionarTodasEngenharias = () => {
+    setCampanhaProfissoes(engenhariasDisponiveis);
+  };
+
+  const selecionarTodasProfissoes = () => {
+    setCampanhaProfissoes([...profissoesUnicas]);
+  };
+
+  const limparSelecaoProfissoes = () => {
+    setCampanhaProfissoes([]);
+  };
+
+  const toggleProfissao = (p: string) => {
+    setCampanhaProfissoes((prev) => {
+      if (prev.length === 0) {
+        return [p];
+      }
+      if (prev.includes(p)) {
+        return prev.filter((item) => item !== p);
+      }
+      return [...prev, p];
+    });
+  };
+
+  const removerProfissao = (p: string) => {
+    setCampanhaProfissoes((prev) => prev.filter((item) => item !== p));
+  };
+
+  const campanhaProfissaoAlunos = useMemo(() => {
+    if (campanhaProfissoes.length === 0) return baseElegivel;
+    return baseElegivel.filter(
+      (a) => a.formacao && campanhaProfissoes.includes(a.formacao),
+    );
+  }, [baseElegivel, campanhaProfissoes]);
+
+  const getProfissaoExportFilename = () => {
+    const dateStr = new Date().toISOString().slice(0, 10);
+    if (campanhaProfissoes.length === 0) {
+      return `campanha-todas-profissoes-${dateStr}.csv`;
+    }
+    if (campanhaProfissoes.length === 1) {
+      const slug = stripAccents(campanhaProfissoes[0]).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      return `campanha-${slug}-${dateStr}.csv`;
+    }
+    if (isTodasEngenharias || campanhaProfissoes.every(isEngenharia)) {
+      return `campanha-engenharias-${campanhaProfissoes.length}-cursos-${dateStr}.csv`;
+    }
+    return `campanha-profissoes-${campanhaProfissoes.length}-selecionadas-${dateStr}.csv`;
+  };
 
   const exportProfissaoCSV = (file: string, list: Aluno[]) =>
     downloadCSV(
       file,
-      ["Nome", "Email", "Telefone", "Formação Acadêmica", "Curso", "Status da Matrícula"],
+      ["Nome", "Email", "Telefone", "Formação Acadêmica", "Pós-Graduação", "Status da Matrícula", "Data de Início", "Data Final"],
       list.map((a) => [
         a.nome,
         a.email,
@@ -381,6 +488,8 @@ export default function ComercialPage() {
         a.formacao || "—",
         cursosLabel(a) || "—",
         a.status,
+        a.dataInicio || "—",
+        a.dataFinal || "—",
       ]),
     );
 
@@ -549,48 +658,186 @@ export default function ComercialPage() {
             <div>
               <h3 className="text-base font-semibold">Campanha por Categoria Profissional</h3>
               <p className="text-xs text-muted-foreground mt-1">
-                Filtragem e extração de alunos por profissão para campanhas em datas comemorativas.
+                Filtragem e extração de alunos por profissão para campanhas em datas comemorativas (permite selecionar múltiplas profissões, como todas as engenharias).
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <div className="md:col-span-5">
-                <label className="text-xs text-muted-foreground mb-1 block">
-                  Formação Acadêmica
-                </label>
-                <Select value={campanhaProfissao} onValueChange={setCampanhaProfissao}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione a profissão" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todas as profissões</SelectItem>
-                    {profissoesUnicas.map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {p}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                <div className="md:col-span-6 space-y-1">
+                  <label className="text-xs text-muted-foreground block font-medium">
+                    Formações Acadêmicas (seleção múltipla)
+                  </label>
+                  <Popover open={menuProfissaoOpen} onOpenChange={setMenuProfissaoOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        role="combobox"
+                        className="w-full justify-between h-9 text-xs font-normal bg-background"
+                      >
+                        <div className="flex items-center gap-2 truncate">
+                          <Briefcase className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                          <span className="truncate">
+                            {campanhaProfissoes.length === 0
+                              ? `Todas as profissões (${profissoesUnicas.length})`
+                              : campanhaProfissoes.length === 1
+                              ? campanhaProfissoes[0]
+                              : isTodasEngenharias
+                              ? `Todas as Engenharias (${campanhaProfissoes.length})`
+                              : `${campanhaProfissoes.length} profissões selecionadas`}
+                          </span>
+                        </div>
+                        <ChevronDown className="h-3.5 w-3.5 opacity-50 shrink-0" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      className="w-[340px] p-2 bg-popover border border-border shadow-xl z-50 text-xs"
+                      align="start"
+                    >
+                      {/* Presets */}
+                      <div className="pb-2 border-b border-border/60 mb-2 space-y-1.5">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-1">
+                          Atalhos Rápidos
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={selecionarTodasEngenharias}
+                            className={`h-7 text-[11px] px-2.5 font-medium border ${
+                              isTodasEngenharias
+                                ? "bg-primary text-primary-foreground border-primary"
+                                : "bg-primary/15 text-primary hover:bg-primary/25 border-primary/30"
+                            }`}
+                          >
+                            ⚡ Todas as Engenharias ({engenhariasDisponiveis.length})
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={selecionarTodasProfissoes}
+                            className="h-7 text-[11px] px-2"
+                          >
+                            Selecionar todas
+                          </Button>
+                          {campanhaProfissoes.length > 0 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={limparSelecaoProfissoes}
+                              className="h-7 text-[11px] px-2 text-muted-foreground hover:text-foreground"
+                            >
+                              Limpar
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Busca interna */}
+                      <div className="mb-2 px-1">
+                        <Input
+                          value={buscaProfissao}
+                          onChange={(e) => setBuscaProfissao(e.target.value)}
+                          placeholder="Buscar profissão..."
+                          className="h-7 text-xs"
+                        />
+                      </div>
+
+                      {/* Lista de profissões */}
+                      <div className="max-h-[250px] overflow-y-auto space-y-0.5 pr-1">
+                        {profissoesFiltradasNoMenu.map((p) => {
+                          const isSelected = campanhaProfissoes.includes(p);
+                          const isEng = isEngenharia(p);
+                          const qtdAlunos = contagemPorProfissao[p] || 0;
+                          return (
+                            <div
+                              key={p}
+                              onClick={() => toggleProfissao(p)}
+                              className={`flex items-center justify-between px-2 py-1.5 rounded-md hover:bg-muted/60 cursor-pointer transition-colors ${
+                                isSelected
+                                  ? "bg-primary/15 font-medium text-foreground"
+                                  : "text-muted-foreground"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 truncate">
+                                <Checkbox
+                                  checked={isSelected}
+                                  onCheckedChange={() => toggleProfissao(p)}
+                                  className="pointer-events-none"
+                                />
+                                <span className="truncate">{p}</span>
+                                {isEng && (
+                                  <span className="text-[9px] px-1 py-0.2 rounded bg-primary/20 text-primary uppercase font-bold shrink-0">
+                                    Eng
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[10px] tabular-nums text-muted-foreground shrink-0 pl-2">
+                                {qtdAlunos}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+
+                <div className="md:col-span-6 flex items-end justify-end gap-2">
+                  <span className="text-xs text-muted-foreground tabular-nums mr-auto md:mr-2">
+                    {campanhaProfissaoAlunos.length} alunos elegíveis
+                  </span>
+                  <Button
+                    onClick={() =>
+                      exportProfissaoCSV(
+                        getProfissaoExportFilename(),
+                        campanhaProfissaoAlunos,
+                      )
+                    }
+                    variant="outline"
+                    size="sm"
+                    className="gap-2"
+                    disabled={campanhaProfissaoAlunos.length === 0}
+                  >
+                    <Download className="h-4 w-4" /> Exportar CSV ({campanhaProfissaoAlunos.length})
+                  </Button>
+                </div>
               </div>
-              <div className="md:col-span-7 flex items-end justify-end gap-2">
-                <span className="text-xs text-muted-foreground tabular-nums mr-auto md:mr-2">
-                  {campanhaProfissaoAlunos.length} alunos elegíveis
-                </span>
-                <Button
-                  onClick={() =>
-                    exportProfissaoCSV(
-                      `campanha-profissao-${new Date().toISOString().slice(0, 10)}.csv`,
-                      campanhaProfissaoAlunos,
-                    )
-                  }
-                  variant="outline"
-                  size="sm"
-                  className="gap-2"
-                  disabled={campanhaProfissaoAlunos.length === 0}
-                >
-                  <Download className="h-4 w-4" /> Exportar CSV
-                </Button>
-              </div>
+
+              {/* Tags das profissões selecionadas */}
+              {campanhaProfissoes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[11px] text-muted-foreground mr-1">Filtro ativo:</span>
+                  {campanhaProfissoes.map((p) => (
+                    <Badge
+                      key={p}
+                      variant="secondary"
+                      className="text-[11px] font-normal gap-1 pl-2 pr-1 py-0.5 border border-border"
+                    >
+                      <span>{p}</span>
+                      <button
+                        type="button"
+                        onClick={() => removerProfissao(p)}
+                        className="hover:bg-muted rounded-full p-0.5 text-muted-foreground hover:text-foreground transition-colors"
+                        title="Remover"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </Badge>
+                  ))}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={limparSelecaoProfissoes}
+                    className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-destructive"
+                  >
+                    Limpar tudo
+                  </Button>
+                </div>
+              )}
             </div>
 
             <CampanhaTable list={campanhaProfissaoAlunos} />
@@ -689,36 +936,68 @@ function CampanhaTable({ list }: { list: Aluno[] }) {
     <div className="overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-xs">
         <thead className="bg-muted/40">
-          <tr className="text-muted-foreground">
+          <tr className="text-muted-foreground uppercase tracking-wider text-[11px]">
             <th className="text-left font-medium py-2 px-3">Nome</th>
             <th className="text-left font-medium py-2 px-3">E-mail</th>
-            <th className="text-left font-medium py-2 px-3">Telefone</th>
+            <th className="text-left font-medium py-2 px-3">Telefone / WhatsApp</th>
             <th className="text-left font-medium py-2 px-3">Formação Acadêmica</th>
-            <th className="text-left font-medium py-2 px-3">Status da Matrícula</th>
+            <th className="text-left font-medium py-2 px-3">Pós-Graduação</th>
+            <th className="text-left font-medium py-2 px-3">Status</th>
+            <th className="text-left font-medium py-2 px-3">Início</th>
+            <th className="text-left font-medium py-2 px-3">Data Final</th>
           </tr>
         </thead>
         <tbody>
           {list.length > 0 ? (
-            list.map((a) => (
-              <tr key={a.key} className="border-t border-border/40 hover:bg-muted/30">
-                <td className="py-2 px-3 font-medium truncate max-w-[220px]">{a.nome}</td>
-                <td className="py-2 px-3 truncate max-w-[240px] text-muted-foreground">
-                  {a.email || "—"}
-                </td>
-                <td className="py-2 px-3 tabular-nums whitespace-nowrap">
-                  {formatPhone(a.telefone) || "—"}
-                </td>
-                <td className="py-2 px-3 text-muted-foreground">{a.formacao || "—"}</td>
-                <td className="py-2 px-3">
-                  <Badge variant="outline" className={statusBadgeClass(a.status)}>
-                    {a.status || "—"}
-                  </Badge>
-                </td>
-              </tr>
-            ))
+            list.map((a) => {
+              const rawDigits = (a.telefone || "").replace(/\D/g, "");
+              const waNumber = rawDigits.length <= 11 ? `55${rawDigits}` : rawDigits;
+              const waLink = rawDigits ? `https://wa.me/${waNumber}` : "";
+              return (
+                <tr key={a.key} className="border-t border-border/40 hover:bg-muted/30">
+                  <td className="py-2 px-3 font-medium truncate max-w-[200px]">{a.nome}</td>
+                  <td className="py-2 px-3 truncate max-w-[220px] text-muted-foreground">
+                    {a.email || "—"}
+                  </td>
+                  <td className="py-2 px-3 tabular-nums whitespace-nowrap">
+                    {rawDigits ? (
+                      <a
+                        href={waLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 text-primary hover:underline"
+                        title="Abrir no WhatsApp"
+                      >
+                        <Phone className="h-3 w-3 text-primary shrink-0" />
+                        {formatPhone(a.telefone)}
+                      </a>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
+                  <td className="py-2 px-3 text-muted-foreground">{a.formacao || "—"}</td>
+                  <td className="py-2 px-3 whitespace-nowrap">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-secondary text-secondary-foreground">
+                      {cursosLabel(a) || "—"}
+                    </span>
+                  </td>
+                  <td className="py-2 px-3 whitespace-nowrap">
+                    <Badge variant="outline" className={statusBadgeClass(a.status)}>
+                      {a.status || "—"}
+                    </Badge>
+                  </td>
+                  <td className="py-2 px-3 tabular-nums text-muted-foreground whitespace-nowrap">
+                    {a.dataInicio || "—"}
+                  </td>
+                  <td className="py-2 px-3 tabular-nums text-muted-foreground whitespace-nowrap">
+                    {a.dataFinal || "—"}
+                  </td>
+                </tr>
+              );
+            })
           ) : (
             <tr>
-              <td colSpan={5} className="py-6 text-center text-muted-foreground">
+              <td colSpan={8} className="py-6 text-center text-muted-foreground">
                 Nenhum aluno encontrado com os filtros selecionados.
               </td>
             </tr>
