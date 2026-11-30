@@ -36,9 +36,48 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 const oldFormData = oldFormDataRaw as Record<string, string>[];
 
+function cleanQuestionMarks(s: string): string {
+  if (!s) return "";
+  return s
+    .replace(/biol\?g/gi, "biolog")
+    .replace(/ci\?nc/gi, "cienc")
+    .replace(/agron\?m/gi, "agronom")
+    .replace(/agr\?nom/gi, "agronom")
+    .replace(/agr\?col/gi, "agricol")
+    .replace(/sanit\?r/gi, "sanitar")
+    .replace(/cartogr\?f/gi, "cartograf")
+    .replace(/qu\?mic/gi, "quimic")
+    .replace(/mec\?nic/gi, "mecanic")
+    .replace(/el\?tric/gi, "eletric")
+    .replace(/h\?dric/gi, "hidric")
+    .replace(/tecn\?log/gi, "tecnolog")
+    .replace(/log\?stic/gi, "logistic")
+    .replace(/geol\?g/gi, "geolog")
+    .replace(/matem\?t/gi, "matemat")
+    .replace(/gest\?o/gi, "gestao")
+    .replace(/gradua\?\?o/gi, "graduacao")
+    .replace(/forma\?\?o/gi, "formacao")
+    .replace(/produ\?\?o/gi, "producao")
+    .replace(/informa\?\?o/gi, "informacao")
+    .replace(/computa\?\?o/gi, "computacao")
+    .replace(/educa\?\?o/gi, "educacao")
+    .replace(/administra\?\?o/gi, "administracao")
+    .replace(/oceanograf\?a/gi, "oceanografia")
+    .replace(/ge\?graf/gi, "geograf")
+    .replace(/geogr\?f/gi, "geograf")
+    .replace(/f\?sic/gi, "fisic")
+    .replace(/p\?blic/gi, "public")
+    .replace(/n\?o/gi, "nao")
+    .replace(/\?/g, "");
+}
+
 // ---------- helpers ----------
 const stripAccents = (s: string) =>
-  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  cleanQuestionMarks(s)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 
 const looseKey = (s: string) => stripAccents(s).replace(/[^a-z0-9]/g, "");
 const normEmail = (s: string) => (s || "").toLowerCase().trim();
@@ -78,35 +117,35 @@ function matchStatus(raw: string): string {
 
 // ---------- Padronização de Formação Acadêmica ----------
 const FORMACAO_OPTIONS = [
-  "Engenharia Ambiental",
-  "Engenharia Florestal",
-  "Engenharia Agronômica",
+  "Ainda não sou formado",
+  "Arquitetura e Urbanismo",
+  "Ciências Biológicas",
   "Engenharia Agrícola",
-  "Engenharia Civil",
+  "Engenharia Agronômica",
+  "Engenharia Ambiental",
   "Engenharia Cartográfica e de Agrimensura",
-  "Engenharia Química",
-  "Engenharia de Minas",
+  "Engenharia Civil",
   "Engenharia Elétrica",
-  "Engenharia Mecânica",
-  "Engenharia de Produção",
-  "Engenharia Hídrica",
-  "Engenharia de Pesca",
+  "Engenharia Florestal",
   "Engenharia Geológica",
+  "Engenharia Hídrica",
+  "Engenharia Mecânica",
+  "Engenharia de Minas",
+  "Engenharia de Pesca",
+  "Engenharia de Produção",
+  "Engenharia Química",
   "Geografia",
   "Geologia",
-  "Ciências Biológicas",
+  "Matemática",
   "Meteorologia",
   "Oceanografia",
-  "Matemática",
   "Sistemas de Informação (TI)",
-  "Arquitetura e Urbanismo",
-  "Tecnólogo em Logística",
   "Tecnólogo em Agrimensura",
-  "Ainda não sou formado",
+  "Tecnólogo em Logística",
 ] as const;
 
 function sanitizeText(raw: string): string {
-  const t = (raw || "").replace(/\s+/g, " ").trim();
+  const t = cleanQuestionMarks(raw || "").replace(/\s+/g, " ").trim();
   if (!t) return "";
   return t
     .toLowerCase()
@@ -116,22 +155,18 @@ function sanitizeText(raw: string): string {
 function matchFormacao(raw: string): string {
   const original = sanitizeText(raw);
   if (!original) return "";
-  const v = original
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\?/g, "")
-    .replace(/\s+/g, " ")
-    .toLowerCase()
-    .trim();
-  if (/(tecnolog|tecnic)/.test(v) && v.includes("logistic")) return "Tecnólogo em Logística";
-  if (/(tecnolog|tecnic)/.test(v) && v.includes("agrimens")) return "Tecnólogo em Agrimensura";
+  const v = stripAccents(original);
+
   if (v.includes("cartograf") || (v.includes("agrimens") && v.includes("engenh"))) return "Engenharia Cartográfica e de Agrimensura";
+  if ((/(tecnolog|tecnic)/.test(v) && v.includes("agrimens")) || v === "agrimensura" || v === "tecnico em agrimensura") return "Tecnólogo em Agrimensura";
+  if (/(tecnolog|tecnic)/.test(v) && v.includes("logistic")) return "Tecnólogo em Logística";
+
   if (v.includes("engenh") && v.includes("agricol")) return "Engenharia Agrícola";
-  if (v.includes("ambiental")) return "Engenharia Ambiental";
+  if (v.includes("ambiental") || v.includes("sanitar")) return "Engenharia Ambiental";
   if (v.includes("florestal")) return "Engenharia Florestal";
-  if (v.includes("agronom")) return "Engenharia Agronômica";
+  if (v.includes("agronom") || v.includes("agronomia")) return "Engenharia Agronômica";
   if (v.includes("civil") || v.includes("cvil")) return "Engenharia Civil";
-  if (v.includes("quimic") && v.includes("engenh")) return "Engenharia Química";
+  if (v.includes("quimic") && (v.includes("engenh") || v.includes("bacharel") || v.includes("licenciatura"))) return "Engenharia Química";
   if (v.includes("minas") && v.includes("engenh")) return "Engenharia de Minas";
   if (v.includes("eletric") && v.includes("engenh")) return "Engenharia Elétrica";
   if (v.includes("hidric") && v.includes("engenh")) return "Engenharia Hídrica";
@@ -139,15 +174,17 @@ function matchFormacao(raw: string): string {
   if (v.includes("producao") && v.includes("engenh")) return "Engenharia de Produção";
   if (v.includes("pesca") && v.includes("engenh")) return "Engenharia de Pesca";
   if (v.includes("geologic") && v.includes("engenh")) return "Engenharia Geológica";
-  if (v.includes("biolog")) return "Ciências Biológicas";
+
+  if (v.includes("biolog") || v.includes("biologia")) return "Ciências Biológicas";
   if (v.includes("geografia")) return "Geografia";
   if (v.includes("geologia")) return "Geologia";
   if (v.includes("meteorolog")) return "Meteorologia";
   if (v.includes("oceanograf")) return "Oceanografia";
   if (v.includes("matematic") || v.includes("ciencias matematicas")) return "Matemática";
-  if (v.includes("sistemas de informa") || /\bti\b/.test(v) || v.includes("tecnologia da informa")) return "Sistemas de Informação (TI)";
+  if (v.includes("sistemas de informa") || /\bti\b/.test(v) || v.includes("tecnologia da informa") || v.includes("computacao")) return "Sistemas de Informação (TI)";
   if (v.includes("arquitetura") || v.includes("urbanismo")) return "Arquitetura e Urbanismo";
-  if (v.includes("ainda nao") || v.includes("nao sou formad") || v.includes("cursando") || v.includes("graduando")) return "Ainda não sou formado";
+  if (v.includes("ainda nao") || v.includes("nao sou formad") || v.includes("cursando") || v.includes("graduando") || v === "nao") return "Ainda não sou formado";
+
   return original;
 }
 
@@ -388,11 +425,9 @@ export default function ComercialPage() {
   const profissoesUnicas = useMemo(() => {
     const presentes = new Set<string>();
     for (const a of baseElegivel) if (a.formacao) presentes.add(a.formacao);
-    const standard = FORMACAO_OPTIONS.filter((o) => presentes.has(o));
-    const others = Array.from(presentes)
-      .filter((p) => !(FORMACAO_OPTIONS as readonly string[]).includes(p))
+    return FORMACAO_OPTIONS
+      .filter((o) => presentes.has(o))
       .sort((a, b) => a.localeCompare(b, "pt-BR"));
-    return [...standard, ...others];
   }, [baseElegivel]);
 
   const contagemPorProfissao = useMemo(() => {
@@ -406,7 +441,7 @@ export default function ComercialPage() {
   }, [baseElegivel]);
 
   const isEngenharia = (nome: string) =>
-    stripAccents(nome).includes("engenhar") || stripAccents(nome).includes("agrimens");
+    stripAccents(nome).includes("engenhar");
 
   const engenhariasDisponiveis = useMemo(
     () => profissoesUnicas.filter(isEngenharia),
