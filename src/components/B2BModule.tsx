@@ -70,17 +70,18 @@ const MOJIBAKE: [RegExp, string][] = [
 ];
 
 const PALAVRAS_ACENTO: [RegExp, string][] = [
-  [/\bN\?o\b/g, "Não"], [/\bn\?o\b/g, "não"],
-  [/\bS\?o\b/g, "São"], [/\bs\?o\b/g, "são"],
-  [/\bP\?blic([oa]s?)\b/g, "Públic$1"],
-  [/\bp\?blic([oa]s?)\b/g, "públic$1"],
-  [/\bA\?\?o\b/g, "Ação"], [/\ba\?\?o\b/g, "ação"],
-  [/\bA\?\?es\b/g, "Ações"], [/\ba\?\?es\b/g, "ações"],
+  [/\bN\?o\b/gi, "Não"],
+  [/\bS\?o\b/gi, "São"],
+  [/\bP\?blic([oa]s?)\b/gi, "Públic$1"],
+  [/\bA\?\?o\b/gi, "Ação"],
+  [/\bA\?\?es\b/gi, "Ações"],
   [/\bSa\?de\b/gi, "Saúde"],
   [/\bEduca\?\?o\b/gi, "Educação"],
   [/\bGest\?o\b/gi, "Gestão"],
   [/\bFundac\?o\b/gi, "Fundação"],
+  [/\bFunda\?\?o\b/gi, "Fundação"],
   [/\bAssoc\?o\b/gi, "Associação"],
+  [/\bAssocia\?\?o\b/gi, "Associação"],
   [/\bAmbient\?l\b/gi, "Ambiental"],
   [/\bTecnol\?gic([oa]s?)\b/gi, "Tecnológic$1"],
   [/\bAgr\?cola\b/gi, "Agrícola"],
@@ -88,7 +89,9 @@ const PALAVRAS_ACENTO: [RegExp, string][] = [
   [/\bP\?s[- ]?Gradua\?\?o\b/gi, "Pós-Graduação"],
   [/\bP\?s\b/gi, "Pós"],
   [/\bAgncia\b/gi, "Agência"],
+  [/\bAg\?ncia\b/gi, "Agência"],
   [/\bSanitria\b/gi, "Sanitária"],
+  [/\bSanit\?ria\b/gi, "Sanitária"],
   [/\bBrbaro\b/gi, "Bárbaro"],
   [/\bB\?rbaro\b/gi, "Bárbaro"],
   [/\bJoo\b/gi, "João"],
@@ -134,19 +137,24 @@ const INVALIDOS = new Set([
   "minha empresa", "talvez", "ainda nao", "nao informado", "nd", "xxx", "teste", "desempregado no momento",
   "ainda nao trabalho", "nao trabalho no momento", "sem vinculo", "nao tenho", "nao tenho empresa",
   "atualmente em orgao publico", "atualmente em orgao", "atualmente em empresa", "orgao",
-  "atualmente em ?rgo publico", "atualmente em orgo publico",
+  "atualmente em ?rgo publico", "atualmente em orgo publico", "por enquanto nao", "por enquanto",
+  "no momento nao", "momento nao", "em casa", "home office", "conta propria", "mei", "sou mei", "sou pj",
+  "nada", "sem", "nenhuma empresa", "prefiro nao informar", "nao pretendo informar", "confidencial", "sigilo",
+  "empresa de engenharia", "empresa de consultoria", "empresa de consultoria ambiental",
+  "empresa privada de consultoria ambiental", "consultoria ambiental", "empresa de tecnologia",
+  "governo do estado", "orgao ambiental", "terceiro setor", "area de agrimensura",
 ]);
 
 const MINUSCULAS = new Set(["de", "da", "do", "das", "dos", "e", "em", "para", "a", "o", "no", "na"]);
 const SIGLAS = /^[A-Z0-9&./-]{2,6}$/;
 
-function titleCase(t: string): string {
+function titleCase(t: string, forceLowerConnectors = false): string {
   return t
     .toLowerCase()
     .split(" ")
     .map((w, i) => {
       if (!w) return w;
-      if (i > 0 && MINUSCULAS.has(w)) return w;
+      if ((i > 0 || forceLowerConnectors) && MINUSCULAS.has(w)) return w;
       return w.charAt(0).toUpperCase() + w.slice(1);
     })
     .join(" ");
@@ -184,10 +192,79 @@ export function formatPhone(raw: string) {
   return `+${d}`;
 }
 
+function isInvalidEmpresaPhrase(raw: string): boolean {
+  const s = strip(raw);
+  if (!s) return true;
+  const sNoCity = s.replace(/nao-me-toque/g, "");
+  if (INVALIDOS.has(s)) return true;
+  if (/\bnao\b/.test(sNoCity)) return true;
+  if (s.includes("por enquanto")) return true;
+  if (/\b(no|nesse|neste)\s+momento\b/.test(s) && !/\b(trabalho|atuo)\s+(na|no|em)\s+/.test(s)) {
+    return true;
+  }
+  return (
+    s.includes("autonom") ||
+    s.includes("autnom") ||
+    s.includes("liberal") ||
+    s.includes("freelanc") ||
+    s.includes("conta propria") ||
+    s.includes("propria") ||
+    s.includes("minha empresa") ||
+    s.includes("eu mesmo") ||
+    s.includes("eu mesma") ||
+    s.includes("nao possuo") ||
+    s.includes("nao tenho") ||
+    s.includes("nao se aplica") ||
+    s.includes("aposentad") ||
+    s.includes("concursad") ||
+    s.includes("desempregad") ||
+    s.includes("sem vinculo") ||
+    s.includes("sem emprego") ||
+    s.includes("sem empresa") ||
+    s.includes("em busca") ||
+    s.includes("disponivel no mercado") ||
+    s.includes("recolocacao") ||
+    s.includes("acabei de me formar") ||
+    s.includes("vou comecar") ||
+    s.includes("dedicacao exclusiva") ||
+    s.includes("estudante") ||
+    s.includes("doutorand") ||
+    s.includes("mestrand") ||
+    s.includes("nenhum") ||
+    s.includes("nenhuma") ||
+    s.includes("prefiro nao") ||
+    s.includes("nao pretendo") ||
+    s.includes("confidencial") ||
+    s.includes("sigilo") ||
+    /\bmei\b/.test(s) ||
+    /^ainda\b/.test(s) ||
+    /^(apenas|somente)\b/.test(s) ||
+    (/^sou\b/.test(s) && !s.includes("proprietari") && !s.includes("soci")) ||
+    s.startsWith("atualmente") ||
+    s.startsWith("sou atualmente") ||
+    s.startsWith("trabalho atualmente") ||
+    s.includes("orgao publico") ||
+    s.includes("orgo publico") ||
+    s.includes("?rgo") ||
+    s.includes("empresa publica") ||
+    s.includes("iniciativa privada") ||
+    s.includes("setor privado") ||
+    s.includes("setor publico") ||
+    s.includes("servidor publico") ||
+    s.includes("servidora publica") ||
+    s.includes("funcionario publico") ||
+    s.includes("funcionaria publica") ||
+    s.includes("nao trabalho")
+  );
+}
+
 function cleanEmpresaAndCargo(raw: string): { empresa: string; cargo?: string } {
   let t = fixEncoding(raw || "").replace(/\s+/g, " ").trim().replace(/^["'`]+|["'`]+$/g, "").trim();
   if (!t) return { empresa: "" };
   if (/https?:\/\/|www\.|@/i.test(t)) return { empresa: "" };
+
+  // Verifica frases negativas ou não-empresas ANTES de remover prefixos como "no", "na", "em", "sim"
+  if (isInvalidEmpresaPhrase(t)) return { empresa: "" };
 
   t = t.replace(/^(sim[,.\-–:]?\s*)+/i, "");
   t = t.replace(/^(trabalho|atuo|sou|sou atualmente|atuo como|trabalho como)\s+(na|no|em|para|pela|pelo|como)\s+/i, "");
@@ -237,36 +314,10 @@ function cleanEmpresaAndCargo(raw: string): { empresa: string; cargo?: string } 
 
   const s = strip(t);
   if (
-    INVALIDOS.has(s) ||
-    s.includes("autonom") ||
-    s.includes("autnom") ||
-    s.includes("liberal") ||
-    s.includes("freelanc") ||
-    s.includes("propria") ||
-    s.includes("minha empresa") ||
-    s.includes("eu mesmo") ||
-    s.includes("eu mesma") ||
-    s.includes("nao possuo") ||
-    s.includes("nao tenho") ||
-    s.includes("nao se aplica") ||
-    s.includes("aposentad") ||
-    s.includes("concursad") ||
-    s.startsWith("atualmente") ||
-    s.startsWith("sou atualmente") ||
-    s.startsWith("trabalho atualmente") ||
-    s.includes("orgao publico") ||
-    s.includes("orgo publico") ||
-    s.includes("?rgo") ||
-    s.includes("empresa publica") ||
-    s.includes("iniciativa privada") ||
-    s.includes("setor privado") ||
-    s.includes("setor publico") ||
-    s.includes("servidor publico") ||
-    s.includes("funcionario publico") ||
-    s.includes("nao trabalho") ||
-    s.includes("sem empresa") ||
-    s.includes("desempregad") ||
-    s.includes("estudante")
+    isInvalidEmpresaPhrase(t) ||
+    /^(uma?\s+)?empresa(\s+(privada|publica))?(\s+de\s+(engenharia|consultoria|tecnologia|servicos)(\s+ambiental)?)?$/.test(s) ||
+    /^(uma?\s+)?consultoria(\s+ambiental)?$/.test(s) ||
+    /^(presto\s+servicos|home\s+office|em\s+casa)/.test(s)
   ) {
     return { empresa: "" };
   }
@@ -274,7 +325,7 @@ function cleanEmpresaAndCargo(raw: string): { empresa: string; cargo?: string } 
 
   let formatted = t
     .split(" ")
-    .map((w) => (SIGLAS.test(w) && w === w.toUpperCase() ? w : titleCase(w)))
+    .map((w, idx) => (SIGLAS.test(w) && w === w.toUpperCase() ? w : titleCase(w, idx > 0)))
     .join(" ");
 
   formatted = formatted.replace(/\s+(S\/A|S\.A\.?|Sa|Ltda\.?|Me|Eireli)$/i, (m) => m.toUpperCase().replace("LTDA", "Ltda")).trim();
@@ -426,26 +477,112 @@ export function buildB2BRows(data?: SheetsData): B2BRow[] {
     );
   }
 
-  // Deduplicação inteligente de aluno por E-mail -> Telefone -> Nome
-  const byStudentKey = new Map<
-    string,
-    {
-      aluno: string;
-      empresas: string[];
-      cargos: string[];
-      telefones: string[];
-      emails: string[];
-      cursos: Set<string>;
+  const phoneMatchKey = (tel: string): string => {
+    let d = (tel || "").replace(/\D/g, "");
+    if (!d) return "";
+    if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
+    if (d.length >= 10) return d.slice(0, 2) + d.slice(-8);
+    return d.length >= 8 ? d : "";
+  };
+
+  const nameMatchKey = (name: string): string =>
+    strip(name).replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+
+  const nameWordsNoConnectors = (name: string): string[] =>
+    nameMatchKey(name)
+      .split(" ")
+      .filter((w) => w && !["de", "da", "do", "das", "dos", "e"].includes(w));
+
+  const namesCompatible = (n1: string, n2: string): boolean => {
+    const k1 = nameMatchKey(n1);
+    const k2 = nameMatchKey(n2);
+    if (!k1 || !k2) return false;
+    if (k1 === k2) return true;
+    const w1 = nameWordsNoConnectors(n1);
+    const w2 = nameWordsNoConnectors(n2);
+    if (w1.length < 2 || w2.length < 2) return false;
+    if (w1[0] !== w2[0] || w1[w1.length - 1] !== w2[w2.length - 1]) return false;
+    const [shorter, longer] = w1.length <= w2.length ? [w1, w2] : [w2, w1];
+    let idx = 0;
+    for (const word of longer) {
+      if (word === shorter[idx]) idx++;
+      if (idx === shorter.length) return true;
     }
-  >();
+    return false;
+  };
 
-  for (const r of raws) {
-    let key = "";
-    if (r.email) key = `e:${r.email}`;
-    else if (r.telefone) key = `p:${r.telefone.replace(/\D/g, "")}`;
-    else key = `n:${strip(r.aluno).replace(/[^a-z0-9]/g, "")}`;
+  const companiesCompatible = (e1: string, e2: string): boolean => {
+    const a = strip(e1).replace(/[^a-z0-9]/g, "");
+    const b = strip(e2).replace(/[^a-z0-9]/g, "");
+    if (!a || !b) return false;
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a))) return true;
+    return false;
+  };
 
-    const cur = byStudentKey.get(key) ?? {
+  // Deduplicação inteligente via Union-Find: conecta o mesmo aluno por E-mail, Telefone ou Nome + Empresa
+  const parent = raws.map((_, i) => i);
+  const find = (x: number): number => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  };
+  const union = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+
+  const byEmail = new Map<string, number>();
+  const byPhone = new Map<string, number>();
+  const byExactName = new Map<string, number[]>();
+
+  for (let i = 0; i < raws.length; i++) {
+    const r = raws[i];
+    if (r.email) {
+      const prev = byEmail.get(r.email);
+      if (prev !== undefined) union(prev, i);
+      else byEmail.set(r.email, i);
+    }
+    const pk = phoneMatchKey(r.telefone);
+    if (pk) {
+      const prev = byPhone.get(pk);
+      if (prev !== undefined) union(prev, i);
+      else byPhone.set(pk, i);
+    }
+    const nk = nameMatchKey(r.aluno);
+    const words = nameWordsNoConnectors(r.aluno);
+    if (nk && words.length >= 2) {
+      const list = byExactName.get(nk);
+      if (list) {
+        for (const j of list) {
+          if (companiesCompatible(r.empresa, raws[j].empresa)) {
+            union(j, i);
+          }
+        }
+        list.push(i);
+      } else {
+        byExactName.set(nk, [i]);
+      }
+    }
+  }
+
+  type StudentBucket = {
+    aluno: string;
+    empresas: string[];
+    cargos: string[];
+    telefones: string[];
+    emails: string[];
+    cursos: Set<string>;
+  };
+
+  const byStudentKey = new Map<number, StudentBucket>();
+  for (let i = 0; i < raws.length; i++) {
+    const r = raws[i];
+    const root = find(i);
+    const cur = byStudentKey.get(root) ?? {
       aluno: r.aluno,
       empresas: [],
       cargos: [],
@@ -454,9 +591,13 @@ export function buildB2BRows(data?: SheetsData): B2BRow[] {
       cursos: new Set<string>(),
     };
 
-    // Prioriza o nome com acentos corretos se o atual tiver caracteres truncados
-    if (r.aluno && (!cur.aluno || (!cur.aluno.includes("?") && r.aluno.length > cur.aluno.length))) {
-      cur.aluno = r.aluno;
+    // Prioriza o nome sem "?" e mais completo
+    if (r.aluno) {
+      const curHasQ = cur.aluno.includes("?");
+      const rHasQ = r.aluno.includes("?");
+      if (!cur.aluno || (curHasQ && !rHasQ) || (curHasQ === rHasQ && r.aluno.length > cur.aluno.length)) {
+        cur.aluno = r.aluno;
+      }
     }
 
     if (r.empresa) cur.empresas.push(r.empresa);
@@ -466,7 +607,7 @@ export function buildB2BRows(data?: SheetsData): B2BRow[] {
     for (const c of r.curso.split(/[,;]/).map((x) => normalizeCurso(x)).filter(Boolean)) {
       cur.cursos.add(c);
     }
-    byStudentKey.set(key, cur);
+    byStudentKey.set(root, cur);
   }
 
   // Escolhe a forma canônica da empresa
@@ -491,12 +632,12 @@ export function buildB2BRows(data?: SheetsData): B2BRow[] {
     return chosen.nome;
   };
 
-  const out: B2BRow[] = [];
+  const preOut: B2BRow[] = [];
   for (const v of byStudentKey.values()) {
     const empresa = canonicalEmpresa(v.empresas);
     if (!empresa) continue;
     const cargo = v.cargos[0] || "";
-    out.push({
+    preOut.push({
       empresa,
       aluno: v.aluno,
       cargo,
@@ -504,8 +645,61 @@ export function buildB2BRows(data?: SheetsData): B2BRow[] {
       email: v.emails[0] || "",
       cursos: [...v.cursos].sort((a, b) => a.localeCompare(b, "pt-BR")),
       tipo: isPublico(empresa) ? "publico" : "privado",
-      isLider: isLider(cargo),
+      isLider: v.cargos.some((c) => isLider(c)),
     });
+  }
+
+  // Unifica grafias equivalentes da mesma empresa (acentos/pontuação) e deduplica alunos dentro da mesma empresa
+  const empresaDisplayBySlug = new Map<string, string>();
+  const empresaSlugCount = new Map<string, Map<string, number>>();
+  for (const row of preOut) {
+    const slug = strip(row.empresa).replace(/[^a-z0-9]/g, "");
+    const m = empresaSlugCount.get(slug) ?? new Map<string, number>();
+    m.set(row.empresa, (m.get(row.empresa) ?? 0) + 1);
+    empresaSlugCount.set(slug, m);
+  }
+  for (const [slug, m] of empresaSlugCount.entries()) {
+    const best = [...m.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0][0];
+    empresaDisplayBySlug.set(slug, best);
+  }
+
+  const out: B2BRow[] = [];
+  const byCompanySlug = new Map<string, B2BRow[]>();
+  for (const row of preOut) {
+    const slug = strip(row.empresa).replace(/[^a-z0-9]/g, "");
+    const empresaCanon = empresaDisplayBySlug.get(slug) ?? row.empresa;
+    const list = byCompanySlug.get(slug) ?? [];
+    const existing = list.find((a) => {
+      if (a.email && row.email && a.email === row.email) return true;
+      const pkA = phoneMatchKey(a.telefone);
+      const pkB = phoneMatchKey(row.telefone);
+      if (pkA && pkB && pkA === pkB) return true;
+      if (nameMatchKey(a.aluno) === nameMatchKey(row.aluno)) return true;
+      if (namesCompatible(a.aluno, row.aluno) && (!pkA || !pkB || pkA === pkB)) return true;
+      return false;
+    });
+
+    if (existing) {
+      if (row.aluno.length > existing.aluno.length && !row.aluno.includes("?")) {
+        existing.aluno = row.aluno;
+      }
+      if (!existing.cargo && row.cargo) existing.cargo = row.cargo;
+      if (!existing.telefone && row.telefone) existing.telefone = row.telefone;
+      if (!existing.email && row.email) existing.email = row.email;
+      existing.isLider = existing.isLider || row.isLider;
+      existing.cursos = [...new Set([...existing.cursos, ...row.cursos])].sort((a, b) =>
+        a.localeCompare(b, "pt-BR"),
+      );
+    } else {
+      const normalizedRow: B2BRow = {
+        ...row,
+        empresa: empresaCanon,
+        tipo: isPublico(empresaCanon) ? "publico" : "privado",
+      };
+      list.push(normalizedRow);
+      byCompanySlug.set(slug, list);
+      out.push(normalizedRow);
+    }
   }
 
   return out.sort((a, b) => a.empresa.localeCompare(b.empresa, "pt-BR"));
