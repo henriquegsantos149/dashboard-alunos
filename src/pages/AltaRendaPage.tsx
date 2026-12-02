@@ -728,11 +728,14 @@ export default function AltaRendaPage() {
 
       if (!q) return true;
 
+      const qDigits = q.replace(/\D/g, "");
+      const matchesPhone =
+        qDigits.length >= 3 && !/[a-z/]/.test(q) && normalizePhone(a.telefone).includes(qDigits);
       const dateStr = effectiveDate ? formatDateDisplay(effectiveDate) : "";
       return (
         stripAccents(a.nome).includes(q) ||
         stripAccents(a.email).includes(q) ||
-        normalizePhone(a.telefone).includes(q.replace(/\D/g, "")) ||
+        matchesPhone ||
         stripAccents(a.curso).includes(q) ||
         stripAccents(a.origem).includes(q) ||
         dateStr.includes(q)

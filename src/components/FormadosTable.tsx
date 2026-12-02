@@ -199,10 +199,13 @@ export function FormadosList({ rows }: { rows: Row[] }) {
       if (statusFilter !== "all" && a.status !== statusFilter) return false;
       if (cursoFilter !== "all" && a.curso !== cursoFilter) return false;
       if (!q) return true;
+      const qDigits = q.replace(/\D/g, "");
+      const matchesPhone =
+        qDigits.length >= 3 && !/[a-z/]/.test(q) && normalizePhone(a.telefone).includes(qDigits);
       return (
         stripAccents(a.nome).includes(q) ||
         stripAccents(a.email).includes(q) ||
-        normalizePhone(a.telefone).includes(q.replace(/\D/g, "")) ||
+        matchesPhone ||
         stripAccents(a.curso).includes(q) ||
         a.dataInicio.includes(q) ||
         a.dataFinal.includes(q)
