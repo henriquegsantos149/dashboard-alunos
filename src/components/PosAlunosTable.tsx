@@ -471,7 +471,7 @@ export function PosAlunosList({ rows }: { rows: Row[] }) {
                 </Button>
               </PopoverTrigger>
               <PopoverContent
-                className="w-[310px] p-3 bg-popover border border-border shadow-xl z-50 text-xs space-y-3"
+                className="w-[320px] max-h-[65vh] overflow-y-auto p-3 bg-popover border border-border shadow-xl z-50 text-xs space-y-3"
                 align="end"
               >
                 <div>
@@ -515,17 +515,28 @@ export function PosAlunosList({ rows }: { rows: Row[] }) {
                       setExcludeMode("strict");
                       setPage(1);
                     }}
-                    className={`w-full text-left p-2 rounded-md border transition-colors ${
+                    className={`w-full text-left p-2 rounded-md border transition-colors flex items-start gap-2 ${
                       excludeMode === "strict"
-                        ? "border-primary/50 bg-primary/10 text-foreground"
+                        ? "border-primary/60 bg-primary/10 text-foreground"
                         : "border-border/60 text-muted-foreground hover:bg-muted/40"
                     }`}
                   >
-                    <div className="font-medium text-[11px]">
-                      Excluir mesmo que tenha outra pós
-                    </div>
-                    <div className="text-[10px] opacity-80 mt-0.5 leading-snug">
-                      Ex.: quem faz GGSR + MBA também sai se MBA for excluído.
+                    <span
+                      className={`mt-0.5 h-3 w-3 rounded-full border shrink-0 grid place-items-center ${
+                        excludeMode === "strict" ? "border-primary" : "border-muted-foreground/50"
+                      }`}
+                    >
+                      {excludeMode === "strict" && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                      )}
+                    </span>
+                    <div>
+                      <div className="font-medium text-[11px]">
+                        Excluir mesmo que tenha outra pós
+                      </div>
+                      <div className="text-[10px] opacity-80 mt-0.5 leading-snug">
+                        Ex.: quem faz GGSR + MBA também sai se MBA for excluído.
+                      </div>
                     </div>
                   </button>
                   <button
@@ -534,17 +545,28 @@ export function PosAlunosList({ rows }: { rows: Row[] }) {
                       setExcludeMode("keep-others");
                       setPage(1);
                     }}
-                    className={`w-full text-left p-2 rounded-md border transition-colors ${
+                    className={`w-full text-left p-2 rounded-md border transition-colors flex items-start gap-2 ${
                       excludeMode === "keep-others"
-                        ? "border-primary/50 bg-primary/10 text-foreground"
+                        ? "border-primary/60 bg-primary/10 text-foreground"
                         : "border-border/60 text-muted-foreground hover:bg-muted/40"
                     }`}
                   >
-                    <div className="font-medium text-[11px]">
-                      Manter se também fizer outra pós
-                    </div>
-                    <div className="text-[10px] opacity-80 mt-0.5 leading-snug">
-                      Ex.: sai quem faz só MBA; quem faz GGSR + MBA permanece.
+                    <span
+                      className={`mt-0.5 h-3 w-3 rounded-full border shrink-0 grid place-items-center ${
+                        excludeMode === "keep-others" ? "border-primary" : "border-muted-foreground/50"
+                      }`}
+                    >
+                      {excludeMode === "keep-others" && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                      )}
+                    </span>
+                    <div>
+                      <div className="font-medium text-[11px]">
+                        Manter se também fizer outra pós
+                      </div>
+                      <div className="text-[10px] opacity-80 mt-0.5 leading-snug">
+                        Ex.: sai quem faz só MBA; quem faz GGSR + MBA permanece.
+                      </div>
                     </div>
                   </button>
                 </div>
@@ -600,14 +622,39 @@ export function PosAlunosList({ rows }: { rows: Row[] }) {
               </button>
             </Badge>
           ))}
-          <span className="text-muted-foreground ml-1">
-            · Regra:{" "}
-            <strong className="text-foreground font-medium">
-              {excludeMode === "strict"
-                ? "excluir mesmo que tenha outra pós"
-                : "manter se também fizer outra pós"}
-            </strong>
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5 ml-1">
+            <span className="text-muted-foreground">Quem também faz outra pós:</span>
+            <div className="inline-flex rounded-md border border-border bg-background/90 p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setExcludeMode("strict");
+                  setPage(1);
+                }}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                  excludeMode === "strict"
+                    ? "bg-destructive/20 text-destructive"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Excluir também
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExcludeMode("keep-others");
+                  setPage(1);
+                }}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                  excludeMode === "keep-others"
+                    ? "bg-primary/20 text-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Manter na lista
+              </button>
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => {
