@@ -418,15 +418,15 @@ export default function AltaRendaPage() {
             </Select>
           </div>
           <div className="sm:col-span-1 lg:col-span-2">
-            <Select value={periodoFilter} onValueChange={(v) => setPeriodoFilter(v as PeriodoFilter)}>
+            <Select value={origemFilter} onValueChange={(v) => setOrigemFilter(v as OrigemFilter)}>
               <SelectTrigger>
-                <Calendar className="h-3.5 w-3.5 mr-1.5 text-muted-foreground shrink-0" />
-                <SelectValue placeholder="Período" />
+                <SelectValue placeholder="Origem" />
               </SelectTrigger>
               <SelectContent>
-                {PERIODO_OPTIONS.map((p) => (
-                  <SelectItem key={p.value} value={p.value}>
-                    {p.label}
+                <SelectItem value="all">Todas as origens</SelectItem>
+                {ORIGEM_OPTIONS.map((origem) => (
+                  <SelectItem key={origem} value={origem}>
+                    {origem}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -435,25 +435,23 @@ export default function AltaRendaPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs text-muted-foreground">
-              {sortedAndFiltered.length} de {alunos.length} alunos
-            </span>
-            <Select value={origemFilter} onValueChange={(v) => setOrigemFilter(v as OrigemFilter)}>
-              <SelectTrigger className="w-[190px] h-8 text-xs">
-                <SelectValue placeholder="Origem" />
+          <div className="text-xs text-muted-foreground">
+            {sortedAndFiltered.length} de {alunos.length} alunos
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={periodoFilter} onValueChange={(v) => setPeriodoFilter(v as PeriodoFilter)}>
+              <SelectTrigger className="w-[210px] h-9 text-xs">
+                <Calendar className="h-3.5 w-3.5 mr-1.5 text-muted-foreground shrink-0" />
+                <SelectValue placeholder="Período" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all" className="text-xs">Todas as origens</SelectItem>
-                {ORIGEM_OPTIONS.map((origem) => (
-                  <SelectItem key={origem} value={origem} className="text-xs">
-                    {origem}
+                {PERIODO_OPTIONS.map((p) => (
+                  <SelectItem key={p.value} value={p.value} className="text-xs">
+                    {p.label}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
             <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
               <SelectTrigger className="w-[210px] h-9 text-xs">
                 <ArrowUpDown className="h-3.5 w-3.5 mr-1.5 text-muted-foreground shrink-0" />
