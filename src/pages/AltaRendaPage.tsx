@@ -1,5 +1,19 @@
-import { useMemo, useState } from "react";
-import { useSheetsData, getCol, allPosRows, parseDateBR } from "@/lib/sheets";
+import { useEffect, useMemo, useState } from "react";
+import { useSheetsData } from "@/lib/sheets";
+import {
+  buildAltaRendaAlunos,
+  CURSO_OPTIONS,
+  formatDateDisplay,
+  formatDaysAgo,
+  formatPhone,
+  getEffectiveDate,
+  normalizePhone,
+  ORIGEM_OPTIONS,
+  stripAccents,
+  type AltaRendaAluno,
+  type AltaRendaStatus,
+  type OrigemFilter,
+} from "@/lib/altaRenda";
 import {
   Wallet,
   Search,
@@ -12,6 +26,9 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  CheckCircle2,
+  Circle,
+  CheckSquare,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -24,314 +41,7 @@ import {
 } from "@/components/ui/select";
 import { StatCard } from "@/components/StatCard";
 
-const stripAccents = (s: string) =>
-  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-
-// Chave "frouxa" — só letras/números, sem espaços/pontuação,
-// para casar variações como "João  da Silva" vs "joao da silva."
-const looseKey = (s: string) =>
-  stripAccents(s).replace(/[^a-z0-9]/g, "");
-
-const norm = (s: string) => (s || "").toLowerCase().trim();
-
-function isAcima10k(raw: string) {
-  const v = stripAccents(raw);
-  return !!v && v.includes("acima");
-}
-
-function normalizePhone(raw: string) {
-  if (!raw) return "";
-  return raw.replace(/\D/g, "");
-}
-
-function formatPhone(raw: string) {
-  const d = normalizePhone(raw);
-  if (!d) return raw;
-  // Brazil with country code (12 or 13 digits, starts with 55)
-  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) {
-    const rest = d.slice(2);
-    const ddd = rest.slice(0, 2);
-    const num = rest.slice(2);
-    const mid = num.length === 9 ? num.slice(0, 5) : num.slice(0, 4);
-    const end = num.length === 9 ? num.slice(5) : num.slice(4);
-    return `+55 (${ddd}) ${mid}-${end}`;
-  }
-  // Brazil without country code: 11 dígitos = celular (3º dígito = 9);
-  // 10 dígitos = fixo (3º dígito 2-5). Caso contrário tratamos como estrangeiro.
-  const isBrMobile = d.length === 11 && d[2] === "9";
-  const isBrLandline = d.length === 10 && /[2-5]/.test(d[2]);
-  if (isBrMobile || isBrLandline) {
-    const ddd = d.slice(0, 2);
-    const num = d.slice(2);
-    const mid = num.length === 9 ? num.slice(0, 5) : num.slice(0, 4);
-    const end = num.length === 9 ? num.slice(5) : num.slice(4);
-    return `+55 (${ddd}) ${mid}-${end}`;
-  }
-  // Foreign number — keep digits intact, just prefix +
-  return `+${d}`;
-}
-
-const CURSO_OPTIONS = [
-  "Pós GGSR",
-  "Pós ALPA",
-  "Pós GRAC",
-  "MBA IDA",
-  "Pós IA.MA",
-  "PAP",
-  "Python GeoDev",
-  "R GeoDev",
-  "F2W",
-  "Workshop WebGIS na Prática",
-] as const;
-
-const ORIGEM_OPTIONS = [
-  "Ficha de Matrícula",
-  "Ficha de Formados",
-  "Ficha Alunos 10K",
-  "Planilha Diamante",
-  "Planilha 10K/mês",
-] as const;
-
-type OrigemFilter = "all" | (typeof ORIGEM_OPTIONS)[number];
-
-// Retorna lista de cursos oficiais encontrados no texto livre.
-// Suporta strings com múltiplos cursos (ex: "MBA IDA, PAP e F2W").
-function extractCursos(raw: string): string[] {
-  const v = stripAccents(raw);
-  if (!v) return [];
-  const out: string[] = [];
-  const add = (c: string) => {
-    if (!out.includes(c)) out.push(c);
-  };
-  if (v.includes("ggsr") || v.includes("georreferenciamento")) add("Pós GGSR");
-  if (v.includes("alpa") || (v.includes("auditoria") && v.includes("licenciamento")))
-    add("Pós ALPA");
-  if (v.includes("grac") || v.includes("remediacao") || v.includes("contaminadas"))
-    add("Pós GRAC");
-  if (v.includes("mba") || v.includes("inteligencia de dados") || v.includes("ida ambient"))
-    add("MBA IDA");
-  if (v.includes("ia.ma") || v.includes("iama") || (v.includes("inteligencia artificial") && v.includes("meio ambiente")))
-    add("Pós IA.MA");
-  if (/\bpap\b/.test(v) || v.includes("programa ambiental pro")) add("PAP");
-  if (v.includes("python") && (v.includes("geodev") || v.includes("geo dev") || v.includes("geo-dev")))
-    add("Python GeoDev");
-  else if (v.includes("python")) add("Python GeoDev");
-  if (/(^|[^a-z])r\s*geo\s*dev/.test(v)) add("R GeoDev");
-  else if (/(^|[ ,])r([ ,]|$)/.test(v) && (v.includes("geodev") || v.includes("python"))) add("R GeoDev");
-
-  // Workshop WebGIS - Deve vir ANTES do teste de F2W para não classificar Workshop como F2W
-  if (
-    v.includes("workshop") ||
-    v.includes("geoportal") ||
-    v.includes("qgis ao geoportal") ||
-    (v.includes("webgis") && v.includes("pratica"))
-  ) {
-    add("Workshop WebGIS na Prática");
-  }
-
-  // F2W só adiciona se for F2W explícito ou se não for exclusivamente o Workshop WebGIS
-  if (v.includes("f2w") || (!v.includes("workshop") && (v.includes("webgis") || v.includes("webapps")))) {
-    add("F2W");
-  }
-
-  return out;
-}
-
-// Colunas tolerantes a variações de cabeçalhos
-const CURSO_MATRICULA_COLS = [
-  "Você se matriculou em qual das nossas formações?",
-  "qual das nossas formações",
-  "qual das nossas formacoes",
-  "formações",
-  "formacoes",
-  "curso",
-];
-
-const CURSO_FORMADOS_COLS = [
-  "Você concluiu qual das nossas formações?",
-  "qual das nossas formações",
-  "qual das nossas formacoes",
-  "formações",
-  "formacoes",
-  "curso",
-];
-
-const RENDA_COLS = [
-  "Para entendermos melhor o perfil dos nossos alunos, qual faixa de renda mensal mais se aproxima da sua realidade atualmente?",
-  "qual faixa de renda mensal mais se aproxima da sua realidade atualmente",
-  "faixa de renda",
-  "renda mensal",
-  "renda",
-];
-
-const EMAIL_COLS = [
-  "Qual o e-mail que você utilizou na sua matrícula?",
-  "Qual o e-mail que você utilizou em sua matrícula?",
-  "Qual o seu e-mail?",
-  "E-mail",
-  "Email",
-];
-
-const NOME_COLS = ["Qual o seu nome?", "Nome", "Aluno(a)", "Aluno"];
-
-const PHONE_COLS = [
-  "Qual o seu Whatsapp (com DDD)?",
-  "Qual é o seu Whatsapp (com DDD)?",
-  "Whatsapp",
-  "WhatsApp",
-  "Telefone",
-  "Celular",
-  "Contato",
-];
-
-const SUBMISSION_DATE_COLS = [
-  "Submitted at",
-  "Submitted At",
-  "Submitted_at",
-  "Submitted",
-  "Submission Date",
-  "Carimbo de data/hora",
-  "Carimbo de data / hora",
-  "Carimbo de data",
-  "Timestamp",
-  "Data de envio",
-  "Data de preenchimento",
-  "Data do preenchimento",
-  "Data de Preenchimento",
-  "Data do Preenchimento",
-  "Data da resposta",
-  "Data/Hora",
-  "Data / Hora",
-  "Data da Matrícula",
-  "Data de Matrícula",
-  "Data Matricula",
-];
-
-function parseSubmissionDate(value: string): Date | null {
-  if (!value) return null;
-  const s = value.trim();
-  // 1. ISO format: yyyy-mm-dd (com hora opcional)
-  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
-  if (iso) {
-    const hour = iso[4] ? +iso[4] : 0;
-    const min = iso[5] ? +iso[5] : 0;
-    const sec = iso[6] ? +iso[6] : 0;
-    return new Date(+iso[1], +iso[2] - 1, +iso[3], hour, min, sec);
-  }
-  // 2. BR format: dd/mm/yyyy (com hora opcional)
-  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
-  if (m) {
-    const hour = m[4] ? +m[4] : 0;
-    const min = m[5] ? +m[5] : 0;
-    const sec = m[6] ? +m[6] : 0;
-    return new Date(+m[3], +m[2] - 1, +m[1], hour, min, sec);
-  }
-  return parseDateBR(s);
-}
-
-function extractSubmissionDate(r: Record<string, string>): Date | null {
-  // 1. Match direto nas colunas conhecidas de envio de formulários
-  const rawSpecific = getCol(r, SUBMISSION_DATE_COLS);
-  if (rawSpecific) {
-    const d = parseSubmissionDate(rawSpecific);
-    if (d) return d;
-  }
-
-  // 2. Itera chaves para variações de envio de formulário, excluindo dados acadêmicos/cadastrais
-  for (const [k, v] of Object.entries(r)) {
-    if (!v || typeof v !== "string") continue;
-    const nk = norm(k);
-    if (
-      nk.includes("nasciment") ||
-      nk.includes("inicio") ||
-      nk.includes("início") ||
-      nk.includes("final") ||
-      nk.includes("acesso") ||
-      nk.includes("disparo")
-    ) {
-      continue; // ignora datas que não são de preenchimento de formulário
-    }
-    if (
-      nk.includes("submitted") ||
-      nk.includes("carimbo") ||
-      nk.includes("timestamp") ||
-      nk === "data de envio" ||
-      nk === "data de preenchimento" ||
-      nk === "data do preenchimento" ||
-      nk === "data da resposta" ||
-      nk === "data de matrícula" ||
-      nk === "data da matrícula" ||
-      nk === "data matricula"
-    ) {
-      const d = parseSubmissionDate(v);
-      if (d) return d;
-    }
-  }
-
-  return null;
-}
-
-function formatDateDisplay(d: Date | null): string {
-  if (!d || isNaN(d.getTime())) return "—";
-  const day = String(d.getDate()).padStart(2, "0");
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const year = d.getFullYear();
-  return `${day}/${month}/${year}`;
-}
-
-function formatDaysAgo(d: Date | null): string {
-  if (!d || isNaN(d.getTime())) return "";
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (diffDays < 0) return "recente";
-  if (diffDays === 0) return "hoje";
-  if (diffDays === 1) return "ontem";
-  if (diffDays < 30) return `há ${diffDays} dias`;
-  const months = Math.floor(diffDays / 30);
-  if (months === 1) return "há 1 mês";
-  if (months < 12) return `há ${months} meses`;
-  const years = Math.floor(diffDays / 365);
-  const remMonths = Math.floor((diffDays % 365) / 30);
-  if (years === 1) {
-    return remMonths > 0 ? `há 1 ano e ${remMonths}m` : "há 1 ano";
-  }
-  return remMonths > 0 ? `há ${years} anos e ${remMonths}m` : `há ${years} anos`;
-}
-
-// Retorna "" caso o texto não corresponda a um dos cursos oficiais
-function normalizeCurso(raw: string): string {
-  return extractCursos(raw).join(", ");
-}
-
-// "diamante": faturou 10K em mais de um mês (planilha Diamante)
-// "10k": faturou 10K em um único mês (planilha Alunos 10K/mês)
-// "potencial": declarou ≥10K em alguma ficha mas NÃO está na ação
-type Status = "diamante" | "10k" | "potencial";
-
-interface Aluno {
-  nome: string;
-  email: string;
-  telefone: string;
-  curso: string;
-  status: Status;
-  origem: string;
-  dataPreenchimento: Date | null;
-  dataMatricula: Date | null;
-  dataFormados: Date | null;
-}
-
-function getEffectiveDate(a: Aluno, origemFilter: OrigemFilter): Date | null {
-  if (origemFilter === "Ficha de Formados" && a.dataFormados) {
-    return a.dataFormados;
-  }
-  if (origemFilter === "Ficha de Matrícula" && a.dataMatricula) {
-    return a.dataMatricula;
-  }
-  return a.dataPreenchimento || a.dataMatricula || a.dataFormados;
-}
-
-const STATUS_META: Record<Status, { label: string; className: string; icon: any }> = {
+const STATUS_META: Record<AltaRendaStatus, { label: string; className: string; icon: any }> = {
   diamante: {
     label: "Aluno Diamante",
     className:
@@ -349,9 +59,6 @@ const STATUS_META: Record<Status, { label: string; className: string; icon: any 
     icon: AlertCircle,
   },
 };
-
-// Prioridade ao consolidar: Diamante > 10K > Potencial
-const STATUS_RANK: Record<Status, number> = { diamante: 3, "10k": 2, potencial: 1 };
 
 type PeriodoFilter =
   | "all"
@@ -376,6 +83,16 @@ const PERIODO_OPTIONS = [
   { value: "sem_data", label: "Sem data registrada" },
 ] as const;
 
+type ContatoFilter = "all" | "pendente" | "contactado" | "planilha" | "dash";
+
+const CONTATO_FILTER_OPTIONS: { value: ContatoFilter; label: string }[] = [
+  { value: "all", label: "Contato 10K: Todos" },
+  { value: "pendente", label: "Ainda não contactados" },
+  { value: "contactado", label: "Já contactados (Planilha ou Dash)" },
+  { value: "planilha", label: "Marcados na Planilha" },
+  { value: "dash", label: "Marcados apenas no Dash" },
+];
+
 type SortOption = "recente" | "antigo" | "nome-asc" | "nome-desc";
 
 const SORT_OPTIONS = [
@@ -385,307 +102,75 @@ const SORT_OPTIONS = [
   { value: "nome-desc", label: "Nome (Z a A)" },
 ] as const;
 
+const CONTATO_STORAGE_KEY = "dash_alta_renda_contatos_v1";
+
+type LocalContatoEntry = {
+  checked: boolean;
+  checkedAt: string;
+};
+
+function loadLocalContatos(): Record<string, LocalContatoEntry> {
+  try {
+    const raw = localStorage.getItem(CONTATO_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 export default function AltaRendaPage() {
   const { data, isLoading } = useSheetsData();
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | Status>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | AltaRendaStatus>("all");
   const [cursoFilter, setCursoFilter] = useState<string>("all");
   const [origemFilter, setOrigemFilter] = useState<OrigemFilter>("all");
   const [periodoFilter, setPeriodoFilter] = useState<PeriodoFilter>("all");
+  const [contatoFilter, setContatoFilter] = useState<ContatoFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("recente");
+  const [localContatos, setLocalContatos] = useState<Record<string, LocalContatoEntry>>(() =>
+    loadLocalContatos(),
+  );
 
-  const alunos = useMemo<Aluno[]>(() => {
-    if (!data) return [];
+  useEffect(() => {
+    try {
+      localStorage.setItem(CONTATO_STORAGE_KEY, JSON.stringify(localContatos));
+    } catch {
+      // Ignora erro de armazenamento em modo privado/bloqueado
+    }
+  }, [localContatos]);
 
-    // Mapas auxiliares para enriquecer telefone/curso/data
-    const phoneByKey = new Map<string, string>();
-    const cursoByKey = new Map<string, string>();
-    const dateByKey = new Map<string, Date>();
+  const alunos = useMemo<AltaRendaAluno[]>(() => buildAltaRendaAlunos(data), [data]);
 
-    const setFromRow = (
-      r: Record<string, string>,
-      emailCols: string[],
-      nameCols: string[],
-      phoneCols: string[],
-      cursoCols: string[],
-    ) => {
-      const e = norm(getCol(r, emailCols));
-      const n = looseKey(getCol(r, nameCols));
-      const phone = getCol(r, phoneCols);
-      const curso = normalizeCurso(getCol(r, cursoCols));
-      const keys = [e && "e:" + e, n && "n:" + n].filter(Boolean) as string[];
-      for (const k of keys) {
-        if (phone && !phoneByKey.has(k)) phoneByKey.set(k, phone);
-        if (curso && !cursoByKey.has(k)) cursoByKey.set(k, curso);
+  const getLocalContato = (a: AltaRendaAluno): LocalContatoEntry | null => {
+    const direct = localContatos[a.contactKey];
+    if (direct?.checked) return direct;
+    for (const k of a.allKeys) {
+      const hit = localContatos[k];
+      if (hit?.checked) return hit;
+    }
+    return null;
+  };
+
+  const toggleContatoDash = (a: AltaRendaAluno) => {
+    if (a.contatoPlanilha) return;
+    setLocalContatos((prev) => {
+      const next = { ...prev };
+      const isChecked =
+        !!prev[a.contactKey]?.checked || a.allKeys.some((k) => !!prev[k]?.checked);
+      if (isChecked) {
+        delete next[a.contactKey];
+        for (const k of a.allKeys) delete next[k];
+      } else {
+        next[a.contactKey] = {
+          checked: true,
+          checkedAt: new Date().toISOString(),
+        };
       }
-    };
-
-    const setDateFromRow = (r: Record<string, string>) => {
-      const date = extractSubmissionDate(r);
-      if (!date) return;
-      const e = norm(getCol(r, EMAIL_COLS));
-      const n = looseKey(getCol(r, NOME_COLS));
-      const keys = [e && "e:" + e, n && "n:" + n].filter(Boolean) as string[];
-      for (const k of keys) {
-        if (!dateByKey.has(k)) {
-          dateByKey.set(k, date);
-        } else {
-          // Em caso de múltiplos preenchimentos, preserva a data válida mais antiga
-          const prev = dateByKey.get(k)!;
-          if (date < prev) dateByKey.set(k, date);
-        }
-      }
-    };
-
-    // 1. Extração de datas e dados apenas das fichas oficiais de formulário
-    for (const r of data.fichaMatricula) {
-      setFromRow(r, EMAIL_COLS, NOME_COLS, PHONE_COLS, CURSO_MATRICULA_COLS);
-      setDateFromRow(r);
-    }
-    for (const r of data.formados) {
-      setFromRow(r, EMAIL_COLS, NOME_COLS, PHONE_COLS, CURSO_FORMADOS_COLS);
-      setDateFromRow(r);
-    }
-    for (const r of data.fichaAlunos10k) {
-      setFromRow(
-        r,
-        EMAIL_COLS,
-        NOME_COLS,
-        PHONE_COLS,
-        ["Você foi (é) aluno de qual (quais) dos nossos cursos?", "Cursos", "Curso"],
-      );
-      setDateFromRow(r);
-    }
-    for (const r of data.alunosDiamante ?? [])
-      setFromRow(
-        r,
-        ["Email", "E-mail"],
-        ["Nome"],
-        ["Whatsapp", "WhatsApp", "Telefone", "Celular", "Contato"],
-        ["Cursos que fez", "Curso"],
-      );
-    for (const r of data.alunos10k ?? [])
-      setFromRow(
-        r,
-        ["Email", "E-mail"],
-        ["Nome"],
-        ["Whatsapp", "WhatsApp", "Telefone", "Celular", "Contato"],
-        ["Cursos que fez", "Curso"],
-      );
-    for (const r of allPosRows(data)) {
-      const e = norm(getCol(r, ["E-mail", "Email"]));
-      const n = looseKey(getCol(r, ["Aluno(a)", "Nome"]));
-      const phone = getCol(r, ["Whatsapp", "WhatsApp", "Telefone", "Celular", "Contato"]);
-      const curso = normalizeCurso((r as any)._curso as string);
-      const keys = [e && "e:" + e, n && "n:" + n].filter(Boolean) as string[];
-      for (const k of keys) {
-        if (phone && !phoneByKey.has(k)) phoneByKey.set(k, phone);
-        if (curso && !cursoByKey.has(k)) cursoByKey.set(k, curso);
-      }
-    }
-
-    // Conjuntos de chaves por nível da ação
-    const diamanteKeys = new Set<string>();
-    const tenKKeys = new Set<string>();
-    const addList = (rs: Record<string, string>[], target: Set<string>) => {
-      for (const r of rs) {
-        const e = norm(getCol(r, ["Email", "E-mail"]));
-        const n = looseKey(getCol(r, ["Nome"]));
-        if (e) target.add("e:" + e);
-        if (n) target.add("n:" + n);
-      }
-    };
-    addList(data.alunosDiamante ?? [], diamanteKeys);
-    addList(data.alunos10k ?? [], tenKKeys);
-
-    const keysFor = (email: string, nome: string) =>
-      [email && "e:" + norm(email), nome && "n:" + looseKey(nome)].filter(
-        Boolean,
-      ) as string[];
-
-    const statusFor = (keys: string[]): Status => {
-      if (keys.some((k) => diamanteKeys.has(k))) return "diamante";
-      if (keys.some((k) => tenKKeys.has(k))) return "10k";
-      return "potencial";
-    };
-
-    const lookupPhone = (keys: string[], fallback: string) => {
-      for (const k of keys) {
-        const p = phoneByKey.get(k);
-        if (p) return p;
-      }
-      return fallback;
-    };
-    const lookupCurso = (keys: string[], fallback: string) => {
-      for (const k of keys) {
-        const c = cursoByKey.get(k);
-        if (c) return c;
-      }
-      return fallback;
-    };
-    const lookupDate = (keys: string[]): Date | null => {
-      for (const k of keys) {
-        const d = dateByKey.get(k);
-        if (d) return d;
-      }
-      return null;
-    };
-
-    const list: Aluno[] = [];
-    const byEmail = new Map<string, number>();
-    const byName = new Map<string, number>();
-
-    const push = (a: Aluno) => {
-      const ek = norm(a.email);
-      const nk = looseKey(a.nome);
-      if (!ek && !nk) return;
-      let idx = -1;
-      if (ek && byEmail.has(ek)) idx = byEmail.get(ek)!;
-      else if (nk && byName.has(nk)) idx = byName.get(nk)!;
-      if (idx >= 0) {
-        const cur = list[idx];
-        if (!cur.telefone && a.telefone) cur.telefone = a.telefone;
-        if (!cur.curso && a.curso) cur.curso = a.curso;
-        if (!cur.email && a.email) cur.email = a.email;
-        if (!cur.nome && a.nome) cur.nome = a.nome;
-        if (STATUS_RANK[a.status] > STATUS_RANK[cur.status]) cur.status = a.status;
-        if (a.origem && !cur.origem.split(", ").includes(a.origem))
-          cur.origem = cur.origem ? cur.origem + ", " + a.origem : a.origem;
-
-        // Mesclagem de datas específicas por origem
-        if (a.dataMatricula && !cur.dataMatricula) cur.dataMatricula = a.dataMatricula;
-        if (a.dataFormados && !cur.dataFormados) cur.dataFormados = a.dataFormados;
-
-        // Data geral de preenchimento / entrada: preserva a mais antiga para mostrar tempo de casa
-        if (!cur.dataPreenchimento && a.dataPreenchimento) {
-          cur.dataPreenchimento = a.dataPreenchimento;
-        } else if (cur.dataPreenchimento && a.dataPreenchimento) {
-          if (a.dataPreenchimento < cur.dataPreenchimento) {
-            cur.dataPreenchimento = a.dataPreenchimento;
-          }
-        }
-
-        const curEk = norm(cur.email);
-        const curNk = looseKey(cur.nome);
-        if (curEk && !byEmail.has(curEk)) byEmail.set(curEk, idx);
-        if (curNk && !byName.has(curNk)) byName.set(curNk, idx);
-        return;
-      }
-      const newIdx = list.length;
-      list.push(a);
-      if (ek) byEmail.set(ek, newIdx);
-      if (nk) byName.set(nk, newIdx);
-    };
-
-    // 1. Ficha de Matrícula com renda > 10k
-    for (const r of data.fichaMatricula) {
-      const renda = getCol(r, RENDA_COLS);
-      if (!isAcima10k(renda)) continue;
-      const nome = getCol(r, NOME_COLS);
-      const email = getCol(r, EMAIL_COLS);
-      const phone = getCol(r, PHONE_COLS);
-      const curso = normalizeCurso(getCol(r, CURSO_MATRICULA_COLS));
-      const date = extractSubmissionDate(r);
-      const keys = keysFor(email, nome);
-      push({
-        nome,
-        email,
-        telefone: phone || lookupPhone(keys, ""),
-        curso: curso || lookupCurso(keys, ""),
-        status: statusFor(keys),
-        origem: "Ficha de Matrícula",
-        dataPreenchimento: date || lookupDate(keys),
-        dataMatricula: date,
-        dataFormados: null,
-      });
-    }
-
-    // 2. Formados com renda > 10k
-    for (const r of data.formados) {
-      const renda = getCol(r, RENDA_COLS);
-      if (!isAcima10k(renda)) continue;
-      const nome = getCol(r, NOME_COLS);
-      const email = getCol(r, EMAIL_COLS);
-      const phone = getCol(r, PHONE_COLS);
-      const curso = normalizeCurso(getCol(r, CURSO_FORMADOS_COLS));
-      const date = extractSubmissionDate(r);
-      const keys = keysFor(email, nome);
-      push({
-        nome,
-        email,
-        telefone: phone || lookupPhone(keys, ""),
-        curso: curso || lookupCurso(keys, ""),
-        status: statusFor(keys),
-        origem: "Ficha de Formados",
-        dataPreenchimento: date || lookupDate(keys),
-        dataMatricula: null,
-        dataFormados: date,
-      });
-    }
-
-    // 3. Ficha Alunos 10K — declararam faturamento ≥ 10K
-    for (const r of data.fichaAlunos10k) {
-      const nome = getCol(r, NOME_COLS);
-      const email = getCol(r, EMAIL_COLS);
-      const phone = getCol(r, PHONE_COLS);
-      if (!nome && !email) continue;
-      const date = extractSubmissionDate(r);
-      const keys = keysFor(email, nome);
-      push({
-        nome,
-        email,
-        telefone: phone || lookupPhone(keys, ""),
-        curso: lookupCurso(keys, ""),
-        status: statusFor(keys),
-        origem: "Ficha Alunos 10K",
-        dataPreenchimento: date || lookupDate(keys),
-        dataMatricula: null,
-        dataFormados: null,
-      });
-    }
-
-    // 4. Listas oficiais — Diamante
-    for (const r of data.alunosDiamante ?? []) {
-      const nome = getCol(r, ["Nome"]);
-      const email = getCol(r, ["Email", "E-mail"]);
-      if (!nome && !email) continue;
-      const keys = keysFor(email, nome);
-      const effectiveDate = lookupDate(keys);
-      push({
-        nome,
-        email,
-        telefone: lookupPhone(keys, ""),
-        curso: lookupCurso(keys, normalizeCurso(getCol(r, ["Cursos que fez", "Curso"]))),
-        status: "diamante",
-        origem: "Planilha Diamante",
-        dataPreenchimento: effectiveDate,
-        dataMatricula: null,
-        dataFormados: null,
-      });
-    }
-
-    // 5. Listas oficiais — 10K/mês
-    for (const r of data.alunos10k ?? []) {
-      const nome = getCol(r, ["Nome"]);
-      const email = getCol(r, ["Email", "E-mail"]);
-      if (!nome && !email) continue;
-      const keys = keysFor(email, nome);
-      const effectiveDate = lookupDate(keys);
-      push({
-        nome,
-        email,
-        telefone: lookupPhone(keys, ""),
-        curso: lookupCurso(keys, normalizeCurso(getCol(r, ["Cursos que fez", "Curso"]))),
-        status: "10k",
-        origem: "Planilha 10K/mês",
-        dataPreenchimento: effectiveDate,
-        dataMatricula: null,
-        dataFormados: null,
-      });
-    }
-
-    return list;
-  }, [data]);
+      return next;
+    });
+  };
 
   const filtered = useMemo(() => {
     const q = stripAccents(query);
@@ -707,6 +192,15 @@ export default function AltaRendaPage() {
         });
         if (!match) return false;
       }
+
+      const localEntry = getLocalContato(a);
+      const isDashChecked = !!localEntry?.checked;
+      const isContacted = a.contatoPlanilha || isDashChecked;
+
+      if (contatoFilter === "pendente" && isContacted) return false;
+      if (contatoFilter === "contactado" && !isContacted) return false;
+      if (contatoFilter === "planilha" && !a.contatoPlanilha) return false;
+      if (contatoFilter === "dash" && (a.contatoPlanilha || !isDashChecked)) return false;
 
       const effectiveDate = getEffectiveDate(a, origemFilter);
 
@@ -741,26 +235,25 @@ export default function AltaRendaPage() {
         dateStr.includes(q)
       );
     });
-  }, [alunos, query, statusFilter, cursoFilter, origemFilter, periodoFilter]);
+  }, [alunos, query, statusFilter, cursoFilter, origemFilter, periodoFilter, contatoFilter, localContatos]);
 
   const sortedAndFiltered = useMemo(() => {
     return [...filtered].sort((a, b) => {
       if (sortBy === "recente") {
         const da = getEffectiveDate(a, origemFilter)?.getTime() ?? 0;
         const db = getEffectiveDate(b, origemFilter)?.getTime() ?? 0;
-        if (db !== da) return db - da; // Mais recentes primeiro
+        if (db !== da) return db - da;
         return a.nome.localeCompare(b.nome, "pt-BR");
       }
       if (sortBy === "antigo") {
         const da = getEffectiveDate(a, origemFilter)?.getTime() ?? Infinity;
         const db = getEffectiveDate(b, origemFilter)?.getTime() ?? Infinity;
-        if (da !== db) return da - db; // Mais antigos primeiro
+        if (da !== db) return da - db;
         return a.nome.localeCompare(b.nome, "pt-BR");
       }
       if (sortBy === "nome-desc") {
         return b.nome.localeCompare(a.nome, "pt-BR");
       }
-      // "nome-asc"
       return a.nome.localeCompare(b.nome, "pt-BR");
     });
   }, [filtered, sortBy, origemFilter]);
@@ -769,9 +262,13 @@ export default function AltaRendaPage() {
     const total = alunos.length;
     const diamante = alunos.filter((a) => a.status === "diamante").length;
     const tenK = alunos.filter((a) => a.status === "10k").length;
-    const potencial = alunos.filter((a) => a.status === "potencial").length;
-    return { total, diamante, tenK, potencial };
-  }, [alunos]);
+    const potenciais = alunos.filter((a) => a.status === "potencial");
+    const potencial = potenciais.length;
+    const potenciaisPendentes = potenciais.filter(
+      (a) => !a.contatoPlanilha && !getLocalContato(a)?.checked,
+    ).length;
+    return { total, diamante, tenK, potencial, potenciaisPendentes };
+  }, [alunos, localContatos]);
 
   const exportCSV = () => {
     const header = [
@@ -781,10 +278,22 @@ export default function AltaRendaPage() {
       "E-mail",
       "Curso",
       "Status",
+      "Contato 10K",
+      "Data Check (Dash)",
       "Origem",
     ];
     const rows = sortedAndFiltered.map((a) => {
       const d = getEffectiveDate(a, origemFilter);
+      const localEntry = getLocalContato(a);
+      const contatoLabel = a.contatoPlanilha
+        ? "Na planilha"
+        : localEntry?.checked
+        ? "Marcado no Dash"
+        : "Não contactado";
+      const contatoDate =
+        !a.contatoPlanilha && localEntry?.checkedAt
+          ? formatDateDisplay(new Date(localEntry.checkedAt))
+          : "";
       return [
         a.nome,
         d ? formatDateDisplay(d) : "",
@@ -792,6 +301,8 @@ export default function AltaRendaPage() {
         a.email,
         a.curso,
         STATUS_META[a.status].label,
+        contatoLabel,
+        contatoDate,
         a.origem,
       ];
     });
@@ -813,6 +324,7 @@ export default function AltaRendaPage() {
     setCursoFilter("all");
     setOrigemFilter("all");
     setPeriodoFilter("all");
+    setContatoFilter("all");
     setSortBy("recente");
   };
 
@@ -856,7 +368,11 @@ export default function AltaRendaPage() {
           icon={AlertCircle}
           label="Potenciais (fora da ação)"
           value={stats.potencial}
-          hint="Declararam ≥ 10K e ainda não estão na ação"
+          hint={
+            stats.potencial > 0
+              ? `${stats.potenciaisPendentes} ainda não contactados`
+              : "Declararam ≥ 10K e ainda não estão na ação"
+          }
           loading={isLoading}
         />
       </section>
@@ -886,15 +402,15 @@ export default function AltaRendaPage() {
             </Select>
           </div>
           <div className="sm:col-span-1 lg:col-span-2">
-            <Select value={origemFilter} onValueChange={(v) => setOrigemFilter(v as OrigemFilter)}>
+            <Select value={contatoFilter} onValueChange={(v) => setContatoFilter(v as ContatoFilter)}>
               <SelectTrigger>
-                <SelectValue placeholder="Origem" />
+                <CheckSquare className="h-3.5 w-3.5 mr-1.5 text-muted-foreground shrink-0" />
+                <SelectValue placeholder="Contato 10K" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todas as origens</SelectItem>
-                {ORIGEM_OPTIONS.map((origem) => (
-                  <SelectItem key={origem} value={origem}>
-                    {origem}
+                {CONTATO_FILTER_OPTIONS.map((c) => (
+                  <SelectItem key={c.value} value={c.value}>
+                    {c.label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -933,8 +449,23 @@ export default function AltaRendaPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <div className="text-xs text-muted-foreground">
-            {sortedAndFiltered.length} de {alunos.length} alunos
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs text-muted-foreground">
+              {sortedAndFiltered.length} de {alunos.length} alunos
+            </span>
+            <Select value={origemFilter} onValueChange={(v) => setOrigemFilter(v as OrigemFilter)}>
+              <SelectTrigger className="w-[190px] h-8 text-xs">
+                <SelectValue placeholder="Origem" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">Todas as origens</SelectItem>
+                {ORIGEM_OPTIONS.map((origem) => (
+                  <SelectItem key={origem} value={origem} className="text-xs">
+                    {origem}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
@@ -995,20 +526,21 @@ export default function AltaRendaPage() {
                 <th className="text-left px-4 py-3 font-semibold hidden md:table-cell">E-mail</th>
                 <th className="text-left px-4 py-3 font-semibold hidden lg:table-cell">Curso</th>
                 <th className="text-left px-4 py-3 font-semibold">Status</th>
+                <th className="text-left px-4 py-3 font-semibold">Contato 10K</th>
                 <th className="text-left px-4 py-3 font-semibold hidden md:table-cell">Origem</th>
               </tr>
             </thead>
             <tbody>
               {isLoading && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground text-sm">
+                  <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground text-sm">
                     Carregando…
                   </td>
                 </tr>
               )}
               {!isLoading && sortedAndFiltered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground text-sm">
+                  <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground text-sm">
                     Nenhum aluno encontrado.
                   </td>
                 </tr>
@@ -1021,9 +553,12 @@ export default function AltaRendaPage() {
                 const meta = STATUS_META[a.status];
                 const Icon = meta.icon;
                 const d = getEffectiveDate(a, origemFilter);
+                const localEntry = getLocalContato(a);
+                const dashChecked = !!localEntry?.checked;
+
                 return (
                   <tr
-                    key={i}
+                    key={a.contactKey || i}
                     className="border-t border-border/60 hover:bg-muted/30 transition-colors"
                   >
                     <td className="px-4 py-3 font-medium">{a.nome || "—"}</td>
@@ -1072,6 +607,44 @@ export default function AltaRendaPage() {
                         {meta.label}
                       </span>
                     </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {a.contatoPlanilha ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                          title="Marcado na coluna 'Contato para ação 10K/mês' da Planilha de Alunos"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          Na planilha
+                        </span>
+                      ) : dashChecked ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleContatoDash(a)}
+                          className="inline-flex flex-col items-start text-left group"
+                          title="Marcado manualmente neste navegador. Clique para desmarcar."
+                        >
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border bg-primary/15 text-primary border-primary/30 group-hover:bg-primary/25 transition-colors">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            Contactado
+                          </span>
+                          {localEntry?.checkedAt && (
+                            <span className="text-[10px] text-muted-foreground pl-1 mt-0.5 tabular-nums">
+                              em {formatDateDisplay(new Date(localEntry.checkedAt))}
+                            </span>
+                          )}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => toggleContatoDash(a)}
+                          className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full border border-border/80 bg-background/50 text-muted-foreground hover:text-foreground hover:border-primary/40 hover:bg-primary/10 transition-colors"
+                          title="Marcar manualmente como contactado neste navegador"
+                        >
+                          <Circle className="h-3 w-3 shrink-0" />
+                          Marcar contato
+                        </button>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-muted-foreground hidden md:table-cell text-xs">
                       {a.origem || "—"}
                     </td>
@@ -1081,6 +654,16 @@ export default function AltaRendaPage() {
             </tbody>
           </table>
         </div>
+
+        <p className="mt-3 text-[11px] text-muted-foreground">
+          <span className="font-medium text-foreground/80">Elegibilidade & Contato:</span>{" "}
+          exibe alunos de Pós/MBA com matrícula{" "}
+          <span className="text-foreground/80">Ativa, Pré-confirmada, Concluída ou Formando</span>{" "}
+          (além de alunos de extensão/cursos livres). Checks da coluna{" "}
+          <span className="text-foreground/80">Contato para ação 10K/mês</span> da Planilha de Alunos
+          aparecem automaticamente para toda a equipe; marcações manuais feitas no Dash ficam salvas
+          neste navegador.
+        </p>
       </div>
     </div>
   );
