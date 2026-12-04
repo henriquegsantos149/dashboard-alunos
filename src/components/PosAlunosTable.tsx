@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Download,
   Search,
   Phone,
@@ -13,10 +14,18 @@ import {
   ExternalLink,
   UserCheck,
   Sparkles,
+  FilterX,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { getCol } from "@/lib/sheets";
 
 type Row = Record<string, string> & { _curso?: string };
@@ -262,11 +271,62 @@ export function exportPosAlunosCSV(alunos: PosAlunoItem[], filename?: string) {
 
 const PAGE_SIZE = 12;
 
+export type ExcludeMultiPosMode = "strict" | "keep-others";
+
+export function filterPosAlunos(
+  alunos: PosAlunoItem[],
+  opts: {
+    query?: string;
+    statusFilter?: "all" | PosElegivelStatus;
+    cursoFilter?: string;
+    excludedCursos?: string[];
+    excludeMode?: ExcludeMultiPosMode;
+  },
+): PosAlunoItem[] {
+  const {
+    query = "",
+    statusFilter = "all",
+    cursoFilter = "all",
+    excludedCursos = [],
+    excludeMode = "strict",
+  } = opts;
+  const q = stripAccents(query);
+
+  return alunos.filter((a) => {
+    if (statusFilter !== "all" && !a.statuses.includes(statusFilter)) return false;
+    if (cursoFilter !== "all" && !a.cursos.includes(cursoFilter)) return false;
+
+    if (excludedCursos.length > 0) {
+      if (excludeMode === "strict") {
+        // Exclui o aluno se ele fizer QUALQUER uma das pós excluídas, mesmo que tenha outra pós
+        if (a.cursos.some((c) => excludedCursos.includes(c))) return false;
+      } else {
+        // Mantém o aluno se ele tiver pelo menos uma pós que NÃO está na lista de excluídas
+        if (!a.cursos.some((c) => !excludedCursos.includes(c))) return false;
+      }
+    }
+
+    if (!q) return true;
+    const qDigits = q.replace(/\D/g, "");
+    const matchesPhone =
+      qDigits.length >= 3 && !/[a-z/]/.test(q) && normalizePhone(a.telefone).includes(qDigits);
+    return (
+      stripAccents(a.nome).includes(q) ||
+      stripAccents(a.email).includes(q) ||
+      matchesPhone ||
+      stripAccents(a.cursoLabel).includes(q) ||
+      stripAccents(a.statusLabel).includes(q)
+    );
+  });
+}
+
 export function PosAlunosList({ rows }: { rows: Row[] }) {
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | PosElegivelStatus>("all");
   const [cursoFilter, setCursoFilter] = useState<string>("all");
+  const [excludedCursos, setExcludedCursos] = useState<string[]>([]);
+  const [excludeMode, setExcludeMode] = useState<ExcludeMultiPosMode>("strict");
 
   const allAlunos = useMemo(() => computePosAlunosElegiveis(rows), [rows]);
 
@@ -288,24 +348,24 @@ export function PosAlunosList({ rows }: { rows: Row[] }) {
     };
   }, [allAlunos]);
 
-  const filtered = useMemo(() => {
-    const q = stripAccents(query);
-    return allAlunos.filter((a) => {
-      if (statusFilter !== "all" && !a.statuses.includes(statusFilter)) return false;
-      if (cursoFilter !== "all" && !a.cursos.includes(cursoFilter)) return false;
-      if (!q) return true;
-      const qDigits = q.replace(/\D/g, "");
-      const matchesPhone =
-        qDigits.length >= 3 && !/[a-z/]/.test(q) && normalizePhone(a.telefone).includes(qDigits);
-      return (
-        stripAccents(a.nome).includes(q) ||
-        stripAccents(a.email).includes(q) ||
-        matchesPhone ||
-        stripAccents(a.cursoLabel).includes(q) ||
-        stripAccents(a.statusLabel).includes(q)
-      );
-    });
-  }, [allAlunos, query, statusFilter, cursoFilter]);
+  const toggleExcludedCurso = (curso: string) => {
+    setExcludedCursos((prev) =>
+      prev.includes(curso) ? prev.filter((c) => c !== curso) : [...prev, curso],
+    );
+    setPage(1);
+  };
+
+  const filtered = useMemo(
+    () =>
+      filterPosAlunos(allAlunos, {
+        query,
+        statusFilter,
+        cursoFilter,
+        excludedCursos,
+        excludeMode,
+      }),
+    [allAlunos, query, statusFilter, cursoFilter, excludedCursos, excludeMode],
+  );
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -317,9 +377,13 @@ export function PosAlunosList({ rows }: { rows: Row[] }) {
       cursoFilter === "all"
         ? "todas-pos"
         : stripAccents(cursoFilter).replace(/[^a-z0-9]+/g, "-");
+    const exclSlug =
+      excludedCursos.length > 0
+        ? `-sem-${excludedCursos.map((c) => stripAccents(c).replace(/[^a-z0-9]+/g, "-")).join("-")}`
+        : "";
     exportPosAlunosCSV(
       filtered,
-      `alunos-${cursoSlug}-${statusSlug}-${new Date().toISOString().slice(0, 10)}.csv`,
+      `alunos-${cursoSlug}${exclSlug}-${statusSlug}-${new Date().toISOString().slice(0, 10)}.csv`,
     );
   };
 
@@ -382,6 +446,127 @@ export function PosAlunosList({ rows }: { rows: Row[] }) {
             </select>
           )}
 
+          {cursosDisponiveis.length > 1 && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={`h-9 gap-1.5 text-xs font-normal ${
+                    excludedCursos.length > 0
+                      ? "border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
+                      : "bg-background"
+                  }`}
+                >
+                  <FilterX className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {excludedCursos.length === 0
+                      ? "Excluir Pós"
+                      : excludedCursos.length === 1
+                      ? `Sem ${excludedCursos[0]}`
+                      : `Excluindo ${excludedCursos.length} Pós`}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 opacity-60 shrink-0" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="w-[310px] p-3 bg-popover border border-border shadow-xl z-50 text-xs space-y-3"
+                align="end"
+              >
+                <div>
+                  <div className="font-semibold text-foreground mb-1">
+                    Excluir alunos de pós específica
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-snug">
+                    Marque as pós-graduações que deseja remover da lista antes de baixar.
+                  </p>
+                </div>
+
+                <div className="space-y-1">
+                  {cursosDisponiveis.map((c) => {
+                    const checked = excludedCursos.includes(c);
+                    return (
+                      <div
+                        key={c}
+                        onClick={() => toggleExcludedCurso(c)}
+                        className={`flex items-center justify-between px-2 py-1.5 rounded-md cursor-pointer transition-colors ${
+                          checked
+                            ? "bg-destructive/15 text-foreground font-medium"
+                            : "hover:bg-muted/60 text-muted-foreground"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Checkbox checked={checked} className="pointer-events-none" />
+                          <span>{c}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-2 border-t border-border/60 space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Se o aluno tiver mais de uma pós:
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExcludeMode("strict");
+                      setPage(1);
+                    }}
+                    className={`w-full text-left p-2 rounded-md border transition-colors ${
+                      excludeMode === "strict"
+                        ? "border-primary/50 bg-primary/10 text-foreground"
+                        : "border-border/60 text-muted-foreground hover:bg-muted/40"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px]">
+                      Excluir mesmo que tenha outra pós
+                    </div>
+                    <div className="text-[10px] opacity-80 mt-0.5 leading-snug">
+                      Ex.: quem faz GGSR + MBA também sai se MBA for excluído.
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExcludeMode("keep-others");
+                      setPage(1);
+                    }}
+                    className={`w-full text-left p-2 rounded-md border transition-colors ${
+                      excludeMode === "keep-others"
+                        ? "border-primary/50 bg-primary/10 text-foreground"
+                        : "border-border/60 text-muted-foreground hover:bg-muted/40"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px]">
+                      Manter se também fizer outra pós
+                    </div>
+                    <div className="text-[10px] opacity-80 mt-0.5 leading-snug">
+                      Ex.: sai quem faz só MBA; quem faz GGSR + MBA permanece.
+                    </div>
+                  </button>
+                </div>
+
+                {excludedCursos.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setExcludedCursos([]);
+                      setPage(1);
+                    }}
+                    className="w-full h-7 text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    Limpar exclusões
+                  </Button>
+                )}
+              </PopoverContent>
+            </Popover>
+          )}
+
           <Button
             size="sm"
             onClick={handleExportFiltered}
@@ -393,6 +578,48 @@ export function PosAlunosList({ rows }: { rows: Row[] }) {
           </Button>
         </div>
       </div>
+
+      {/* Chips de exclusão ativa */}
+      {excludedCursos.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] bg-destructive/5 border border-destructive/20 rounded-lg px-3 py-2">
+          <span className="font-medium text-destructive mr-1">Excluindo:</span>
+          {excludedCursos.map((c) => (
+            <Badge
+              key={c}
+              variant="outline"
+              className="border-destructive/30 bg-destructive/10 text-destructive gap-1 pl-2 pr-1 py-0.5 text-[11px]"
+            >
+              <span>{c}</span>
+              <button
+                type="button"
+                onClick={() => toggleExcludedCurso(c)}
+                className="hover:bg-destructive/20 rounded-full p-0.5"
+                title="Remover exclusão"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+          <span className="text-muted-foreground ml-1">
+            · Regra:{" "}
+            <strong className="text-foreground font-medium">
+              {excludeMode === "strict"
+                ? "excluir mesmo que tenha outra pós"
+                : "manter se também fizer outra pós"}
+            </strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setExcludedCursos([]);
+              setPage(1);
+            }}
+            className="ml-auto text-muted-foreground hover:text-foreground underline"
+          >
+            Limpar
+          </button>
+        </div>
+      )}
 
       {/* Chips de resumo dos 4 status */}
       <div className="flex flex-wrap items-center gap-2 text-[11px]">

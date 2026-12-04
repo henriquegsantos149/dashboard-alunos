@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { computePosAlunosElegiveis, matchPosElegivelStatus } from "@/components/PosAlunosTable";
+import {
+  computePosAlunosElegiveis,
+  filterPosAlunos,
+  matchPosElegivelStatus,
+} from "@/components/PosAlunosTable";
 
 describe("PosAlunosTable", () => {
   it("reconhece apenas os 4 status elegíveis (Ativa, Pré-confirmada, Formando, Concluída)", () => {
@@ -71,5 +75,50 @@ describe("PosAlunosTable", () => {
     const bruno = result.find((a) => a.nome === "Bruno Lima")!;
     expect(bruno.cursos).toEqual(["Pós-GRAC"]);
     expect(bruno.status).toBe("Pré-confirmada");
+  });
+
+  it("permite excluir uma pós específica no modo estrito (remove quem tem outra pós + excluída) ou flexível (mantém quem tem outra pós)", () => {
+    const rows = [
+      {
+        "Aluno(a)": "Só GGSR",
+        "E-mail": "g1@example.com",
+        "Status de Matrícula": "Ativa",
+        _curso: "Pós-GGSR",
+      },
+      {
+        "Aluno(a)": "GGSR e MBA",
+        "E-mail": "gm@example.com",
+        "Status de Matrícula": "Concluída",
+        _curso: "Pós-GGSR",
+      },
+      {
+        "Aluno(a)": "GGSR e MBA",
+        "E-mail": "gm@example.com",
+        "Status de Matrícula": "Ativa",
+        _curso: "MBA",
+      },
+      {
+        "Aluno(a)": "Só MBA",
+        "E-mail": "m1@example.com",
+        "Status de Matrícula": "Formando",
+        _curso: "MBA",
+      },
+    ];
+
+    const alunos = computePosAlunosElegiveis(rows);
+
+    // Modo estrito ("strict"): excluindo MBA, remove "Só MBA" E também "GGSR e MBA"
+    const strict = filterPosAlunos(alunos, {
+      excludedCursos: ["MBA"],
+      excludeMode: "strict",
+    });
+    expect(strict.map((a) => a.nome)).toEqual(["Só GGSR"]);
+
+    // Modo flexível ("keep-others"): excluindo MBA, remove "Só MBA" mas MANTÉM "GGSR e MBA"
+    const keepOthers = filterPosAlunos(alunos, {
+      excludedCursos: ["MBA"],
+      excludeMode: "keep-others",
+    });
+    expect(keepOthers.map((a) => a.nome)).toEqual(["GGSR e MBA", "Só GGSR"]);
   });
 });
