@@ -9,7 +9,8 @@ import { GenderViz } from "@/components/GenderViz";
 import { RendaViz } from "@/components/RendaViz";
 import { inferGenderFromName } from "@/lib/genderFromName";
 import { AtrasadosList, computeAtrasados, exportAtrasadosCSV } from "@/components/AtrasadosTable";
-import { FormadosList, computeFormados, exportFormadosCSV } from "@/components/FormadosTable";
+import { FormadosList } from "@/components/FormadosTable";
+import { PosAlunosList } from "@/components/PosAlunosTable";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
@@ -261,12 +262,15 @@ export default function Overview() {
   const [filter, setFilter] = useState<"all" | "ggsr" | "mba" | "alpa" | "grac" | "iama">("all");
   const [atrasadosOpen, setAtrasadosOpen] = useState(false);
   const [formadosOpen, setFormadosOpen] = useState(false);
+  const [todosAlunosOpen, setTodosAlunosOpen] = useState(false);
+
+  const allRows = useMemo(() => (data ? allPosRows(data) : []), [data]);
 
   const rows = useMemo(() => {
     if (!data) return [];
-    if (filter === "all") return allPosRows(data);
+    if (filter === "all") return allRows;
     return (data.pos[filter] ?? []).map((r) => ({ ...r, _curso: POS_LABELS[filter] }));
-  }, [data, filter]);
+  }, [data, filter, allRows]);
 
   const metrics = useMemo(() => {
     let ativos = 0, formados = 0, formando = 0, saude = 0, inativos = 0, atrasados = 0, evasao = 0, baseElegivel = 0;
@@ -656,8 +660,9 @@ export default function Overview() {
           icon={Users}
           label="Total de Alunos"
           value={metrics.total}
-          hint="Pós-Graduação (alunos únicos)"
+          hint="Clique para ver e baixar lista completa"
           loading={isLoading}
+          onClick={() => setTodosAlunosOpen(true)}
           info="Total de alunos únicos matriculados. Alunos com matrículas antigas canceladas que geraram novas matrículas posteriormente são contados apenas uma vez."
         />
         <StatCard color="primary" icon={UserCheck} label="Alunos Ativos" value={metrics.ativos} hint="Ativa + Pré-confirmada + Formando" loading={isLoading} />
@@ -751,6 +756,27 @@ export default function Overview() {
           </DialogHeader>
           <div className="max-h-[75vh] overflow-y-auto pt-2">
             <FormadosList rows={rows} />
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={todosAlunosOpen} onOpenChange={setTodosAlunosOpen}>
+        <DialogContent className="max-w-5xl">
+          <DialogHeader>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pr-6">
+              <div>
+                <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-bold">
+                  <Users className="h-5 w-5 text-info" />
+                  Lista Geral de Alunos — Todas as Pós-Graduações
+                </DialogTitle>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Alunos únicos de todas as pós-graduações com status Ativa, Pré-confirmada, Formando ou Concluída.
+                </p>
+              </div>
+            </div>
+          </DialogHeader>
+          <div className="max-h-[75vh] overflow-y-auto pt-2">
+            <PosAlunosList rows={allRows} />
           </div>
         </DialogContent>
       </Dialog>
