@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Cake, GraduationCap, Users, Briefcase } from "lucide-react";
-import { useSheetsData, getCol, allPosRows, type AlunoRow } from "@/lib/sheets";
+import { useSheetsData, getCol, allPosRows, isWorkshopIACourse, type AlunoRow } from "@/lib/sheets";
 import { ChartCard, HBarChart } from "@/components/Charts";
 import { GenderViz } from "@/components/GenderViz";
 import { RendaViz } from "@/components/RendaViz";
@@ -10,7 +10,7 @@ import { StatCard } from "@/components/StatCard";
 const stripAccents = (s: string) =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
-type ExtKey = "all" | "pap" | "f2w" | "geodev" | "workshop";
+type ExtKey = "all" | "pap" | "f2w" | "geodev" | "workshop" | "workshop_ia";
 
 const EXT_LABEL: Record<ExtKey, string> = {
   all: "Todos os cursos livres",
@@ -18,20 +18,28 @@ const EXT_LABEL: Record<ExtKey, string> = {
   f2w: "Formação em WebGIS e WebAPPS (F2W)",
   geodev: "Python GeoDev",
   workshop: "Workshop WebGIS na Prática",
+  workshop_ia: "Workshop IA Aplicada ao Meio Ambiente",
 };
 
-const EXT_KEYWORDS: Record<Exclude<ExtKey, "all">, string[]> = {
+const EXT_KEYWORDS: Record<Exclude<ExtKey, "all" | "workshop" | "workshop_ia">, string[]> = {
   pap: ["programa ambiental pro", "(pap)", " pap"],
   f2w: ["webgis e webapps", "(f2w)", "f2w"],
   geodev: ["python geodev", "geodev"],
-  workshop: ["workshop webgis", "workshop"],
 };
 
 function matchExt(raw: string, key: ExtKey): boolean {
   const v = stripAccents(raw);
   if (!v) return false;
+  const isWorkshopIA = isWorkshopIACourse(raw);
+  const isWorkshopWebgis = !isWorkshopIA && (v.includes("workshop webgis") || v.includes("geoportal") || v.includes("workshop"));
+  if (key === "workshop_ia") return isWorkshopIA;
+  if (key === "workshop") return isWorkshopWebgis;
   if (key === "all") {
-    return Object.values(EXT_KEYWORDS).some((kws) => kws.some((k) => v.includes(k)));
+    return (
+      isWorkshopIA ||
+      isWorkshopWebgis ||
+      Object.values(EXT_KEYWORDS).some((kws) => kws.some((k) => v.includes(k)))
+    );
   }
   return EXT_KEYWORDS[key].some((k) => v.includes(k));
 }
@@ -248,7 +256,7 @@ export default function ExtensaoPage() {
             <span className="text-gradient-brand">& Livres</span>
           </h1>
           <p className="text-muted-foreground mt-1.5 text-sm">
-            Perfil dos alunos de PAP, F2W, Python GeoDev e Workshop WebGIS — baseado nas Fichas de Matrícula.
+            Perfil dos alunos de PAP, F2W, Python GeoDev, Workshop WebGIS e Workshop IA — baseado nas Fichas de Matrícula.
           </p>
         </div>
 
@@ -259,11 +267,13 @@ export default function ExtensaoPage() {
             <TabsTrigger value="f2w">F2W</TabsTrigger>
             <TabsTrigger value="geodev">Python GeoDev</TabsTrigger>
             <TabsTrigger value="workshop">Workshop WebGIS</TabsTrigger>
+            <TabsTrigger value="workshop_ia">Workshop IA</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
 
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard color="info" icon={GraduationCap} label="Alunos na Seleção" value={total} hint={EXT_LABEL[filter]} loading={isLoading} />
         <StatCard color="primary" icon={Cake} label="Idade Média" value={idade.count > 0 ? idade.avg.toFixed(1) : "—"} hint={`${idade.count} respostas`} loading={isLoading} />
         <StatCard color="pink" icon={Users} label="Gênero" value={(() => { const f = generoData.find((d) => d.name === "Feminino")?.value ?? 0; const m = generoData.find((d) => d.name === "Masculino")?.value ?? 0; const t = f + m + (generoData.find((d) => d.name === "Outro")?.value ?? 0); if (!t) return "—"; return `${Math.round((f / t) * 100)}%F · ${Math.round((m / t) * 100)}%M`; })()} hint="Distribuição informada" loading={isLoading} />
         <StatCard color="warning" icon={Briefcase} label="Categorias de Atuação" value={atuacaoData.length} hint="Perfis distintos" loading={isLoading} />

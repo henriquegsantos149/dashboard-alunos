@@ -1,4 +1,4 @@
-import { allPosRows, getCol, parseDateBR, type SheetsData } from "@/lib/sheets";
+import { allPosRows, getCol, isWorkshopIACourse, parseDateBR, type SheetsData } from "@/lib/sheets";
 
 export const stripAccents = (s: string) =>
   (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -53,6 +53,7 @@ export const CURSO_OPTIONS = [
   "R GeoDev",
   "F2W",
   "Workshop WebGIS na Prática",
+  "Workshop IA Aplicada ao Meio Ambiente",
 ] as const;
 
 export const ORIGEM_OPTIONS = [
@@ -79,8 +80,15 @@ export function extractCursos(raw: string): string[] {
     add("Pós GRAC");
   if (v.includes("mba") || v.includes("inteligencia de dados") || v.includes("ida ambient"))
     add("MBA IDA");
-  if (v.includes("ia.ma") || v.includes("iama") || (v.includes("inteligencia artificial") && v.includes("meio ambiente")))
+  const workshopIA = isWorkshopIACourse(raw);
+  if (workshopIA) add("Workshop IA Aplicada ao Meio Ambiente");
+  if (
+    v.includes("ia.ma") ||
+    v.includes("iama") ||
+    (!workshopIA && !v.includes("workshop") && v.includes("inteligencia artificial") && v.includes("meio ambiente"))
+  ) {
     add("Pós IA.MA");
+  }
   if (/\bpap\b/.test(v) || v.includes("programa ambiental pro")) add("PAP");
   if (v.includes("python") && (v.includes("geodev") || v.includes("geo dev") || v.includes("geo-dev")))
     add("Python GeoDev");
@@ -89,7 +97,7 @@ export function extractCursos(raw: string): string[] {
   else if (/(^|[ ,])r([ ,]|$)/.test(v) && (v.includes("geodev") || v.includes("python"))) add("R GeoDev");
 
   if (
-    v.includes("workshop") ||
+    (!workshopIA && v.includes("workshop")) ||
     v.includes("geoportal") ||
     v.includes("qgis ao geoportal") ||
     (v.includes("webgis") && v.includes("pratica"))

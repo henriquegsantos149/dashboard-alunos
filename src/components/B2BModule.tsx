@@ -15,7 +15,7 @@ import {
   ArrowRight,
   CheckCircle2,
 } from "lucide-react";
-import { getCol, allPosRows, type SheetsData } from "@/lib/sheets";
+import { getCol, allPosRows, isWorkshopIACourse, type SheetsData } from "@/lib/sheets";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -111,10 +111,11 @@ export function normalizeCurso(raw: string): string {
   const t = fixEncoding(raw || "");
   const v = strip(t);
   if (!v) return "";
+  if (isWorkshopIACourse(t)) return "Workshop IA";
   if (v.includes("ggsr") || v.includes("georreferenciamento")) return "Pós-GGSR";
   if (v.includes("alpa") || v.includes("pericia") || v.includes("auditoria")) return "Pós-ALPA";
   if (v.includes("grac") || v.includes("regularizacao") || v.includes("remediacao")) return "Pós-GRAC";
-  if (v.includes("ia.ma") || v.includes("iama") || v.includes("inteligencia artificial")) return "Pós-IA.MA";
+  if (v.includes("ia.ma") || v.includes("iama") || (!v.includes("workshop") && v.includes("inteligencia artificial"))) return "Pós-IA.MA";
   if (v.includes("mba") || v.includes("ida ambient")) return "MBA";
   if (v.includes("pap") || v.includes("programa ambiental pro")) return "PAP";
   if (v.includes("python")) return "Python GeoDev";

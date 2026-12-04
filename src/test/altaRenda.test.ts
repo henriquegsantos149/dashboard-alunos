@@ -151,4 +151,22 @@ describe("altaRenda", () => {
     expect(result[0].status).toBe("diamante");
     expect(result[0].contatoPlanilha).toBe(true);
   });
+
+  it("classifica Workshop IA Aplicada ao Meio Ambiente sem misturar com Pós IA.MA ou Workshop WebGIS", () => {
+    const data = makeBaseSheets({
+      fichaMatricula: [
+        {
+          "Qual o seu nome?": "Aluno Workshop IA",
+          "Qual o e-mail que você utilizou na sua matrícula?": "workshop.ia@example.com",
+          "Para entendermos melhor o perfil dos nossos alunos, qual faixa de renda mensal mais se aproxima da sua realidade atualmente?":
+            "Acima de R$ 10.000",
+          "Você se matriculou em qual das nossas formações?": "Workshop IA Aplicada ao Meio Ambiente",
+        },
+      ],
+    });
+
+    const result = buildAltaRendaAlunos(data);
+    expect(result).toHaveLength(1);
+    expect(result[0].curso).toBe("Workshop IA Aplicada ao Meio Ambiente");
+  });
 });

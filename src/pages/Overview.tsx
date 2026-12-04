@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Users, UserCheck, GraduationCap, Activity, UserX, Cake, Clock, AlertTriangle } from "lucide-react";
-import { useSheetsData, allPosRows, getCol, parseDateBR, daysSince, POS_LABELS, fichaMatriculaPosMba } from "@/lib/sheets";
+import { useSheetsData, allPosRows, getCol, parseDateBR, daysSince, POS_LABELS, fichaMatriculaPosMba, isWorkshopIACourse } from "@/lib/sheets";
 import { StatCard } from "@/components/StatCard";
 import { ChartCard, HBarChart, DonutChart, ChartLegend } from "@/components/Charts";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -89,6 +89,7 @@ const CURSO_KEYWORDS: Record<string, string[]> = {
 function matchCursoFilter(raw: string, filter: string): boolean {
   const v = stripAccents(raw);
   if (!v) return false;
+  if (v.includes("workshop") || isWorkshopIACourse(raw)) return false;
   if (filter === "all") {
     // Apenas as formações de Pós-Graduação / MBA
     return Object.values(CURSO_KEYWORDS).some((kws) => kws.some((k) => v.includes(k)));

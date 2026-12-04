@@ -567,6 +567,7 @@ export default function InsightsPage() {
     "Python GeoDev",
     "F2W",
     "Workshop",
+    "Workshop IA",
   ];
 
   const desafiosStats = useMemo(() => {

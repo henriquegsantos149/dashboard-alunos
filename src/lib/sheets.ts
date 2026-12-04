@@ -33,6 +33,35 @@ export const POS_LABELS: Record<keyof SheetsData["pos"], string> = {
 const stripA = (s?: string) =>
   (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
+export function isWorkshopIACourse(raw?: string): boolean {
+  const v = stripA(raw)
+    .replace(/&oacute;/g, "o").replace(/&ccedil;/g, "c").replace(/&atilde;/g, "a")
+    .replace(/&eacute;/g, "e").replace(/&aacute;/g, "a").replace(/&iacute;/g, "i")
+    .replace(/&uacute;/g, "u");
+  if (!v) return false;
+  const isExplicitPos =
+    /\bpos\b/.test(v) ||
+    v.includes("pos-grad") ||
+    v.includes("pos grad") ||
+    v.includes("ia.ma") ||
+    v.includes("iama");
+  if (isExplicitPos && !v.includes("workshop")) return false;
+  if (
+    v.includes("workshop") &&
+    (/\bia\b/.test(v) ||
+      v.includes("inteligencia artificial") ||
+      v.includes("ia aplicada") ||
+      v.includes("i.a"))
+  ) {
+    return true;
+  }
+  return (
+    !isExplicitPos &&
+    (v.includes("ia aplicada ao meio ambiente") ||
+      v.includes("inteligencia artificial aplicada ao meio ambiente"))
+  );
+}
+
 // Map any raw "curso/produto" value to a canonical bucket key so dedup works
 // across live sheet, consolidated CSV export, and per-product CSVs.
 function courseBucket(raw: string): string {
@@ -44,6 +73,7 @@ function courseBucket(raw: string): string {
   if (v.includes("pap") || v.includes("programa ambiental pro")) return "pap";
   if (v.includes("f2w") || v.includes("webgis e webapps") || v.includes("formacao 2w")) return "f2w";
   if (v.includes("geodev") || v.includes("python geodev")) return "geodev";
+  if (isWorkshopIACourse(v)) return "workshop-ia";
   if (v.includes("workshop") || v.includes("geoportal") || (v.includes("webgis") && v.includes("pratica"))) return "workshop";
   if (v.includes("ggsr") || v.includes("georreferenciamento")) return "ggsr";
   if (v.includes("alpa") || v.includes("pericia")) return "alpa";

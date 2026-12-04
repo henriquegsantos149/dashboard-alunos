@@ -56,6 +56,8 @@ export const CURSO_COLORS: Record<string, string> = {
   "Workshop": "hsl(22 45% 62%)",
   "Workshop WebGIS na Prática": "hsl(22 45% 62%)",
   "Workshop WebGIS": "hsl(22 45% 62%)",
+  "Workshop IA": "hsl(272 45% 65%)",
+  "Workshop IA Aplicada ao Meio Ambiente": "hsl(272 45% 65%)",
 };
 
 export function cursoColor(name: string): string {

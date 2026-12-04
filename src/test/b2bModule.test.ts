@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildB2BRows } from "@/components/B2BModule";
+import { buildB2BRows, normalizeCurso } from "@/components/B2BModule";
+import { isWorkshopIACourse } from "@/lib/sheets";
 import type { SheetsData } from "@/lib/sheets";
 
 function makeBaseSheets(overrides: Partial<SheetsData> = {}): SheetsData {
@@ -86,5 +87,15 @@ describe("buildB2BRows", () => {
     expect(rows[0].empresa).toBe("Oreades Núcleo de Geoprocessamento");
     expect(rows[0].aluno).toBe("Carlos Eduardo Silva");
     expect(rows[0].cursos).toEqual(["MBA", "Pós-GGSR"]);
+  });
+
+  it("distingue Workshop IA Aplicada ao Meio Ambiente de Workshop WebGIS e Pós-IA.MA", () => {
+    expect(isWorkshopIACourse("Workshop IA Aplicada ao Meio Ambiente")).toBe(true);
+    expect(isWorkshopIACourse("Workshop WebGIS na Prática")).toBe(false);
+    expect(isWorkshopIACourse("Pós-Graduação em Inteligência Artificial aplicada ao Meio Ambiente")).toBe(false);
+
+    expect(normalizeCurso("Workshop IA Aplicada ao Meio Ambiente")).toBe("Workshop IA");
+    expect(normalizeCurso("Workshop WebGIS na Prática")).toBe("Workshop");
+    expect(normalizeCurso("Pós-Graduação em Inteligência Artificial aplicada ao Meio Ambiente")).toBe("Pós-IA.MA");
   });
 });
