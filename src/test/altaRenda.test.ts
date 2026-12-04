@@ -110,4 +110,27 @@ describe("altaRenda", () => {
     expect(lucas?.contatoPlanilha).toBe(false);
     expect(lucas?.curso).toBe("PAP");
   });
+
+  it("prioriza status 10K/mês quando um aluno Diamante evolui e também está na Planilha 10K/mês", () => {
+    const data = makeBaseSheets({
+      alunosDiamante: [
+        {
+          Nome: "Lucas Evoluiu",
+          Email: "luk19962372@gmail.com",
+          "Cursos que fez": "Pós-GGSR",
+        },
+      ],
+      alunos10k: [
+        {
+          Nome: "Lucas Evoluiu",
+          Email: "luk19962372@gmail.com",
+          "Cursos que fez": "Pós-GGSR",
+        },
+      ],
+    });
+
+    const result = buildAltaRendaAlunos(data);
+    expect(result).toHaveLength(1);
+    expect(result[0].status).toBe("10k");
+  });
 });

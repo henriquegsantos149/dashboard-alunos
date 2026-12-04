@@ -88,7 +88,7 @@ type ContatoFilter = "all" | "pendente" | "contactado" | "planilha" | "dash";
 const CONTATO_FILTER_OPTIONS: { value: ContatoFilter; label: string }[] = [
   { value: "all", label: "Contato 10K: Todos" },
   { value: "pendente", label: "Ainda não contactados" },
-  { value: "contactado", label: "Já contactados (Planilha ou Dash)" },
+  { value: "contactado", label: "Contactados" },
   { value: "planilha", label: "Marcados na Planilha" },
   { value: "dash", label: "Marcados apenas no Dash" },
 ];
@@ -279,21 +279,13 @@ export default function AltaRendaPage() {
       "Curso",
       "Status",
       "Contato 10K",
-      "Data Check (Dash)",
       "Origem",
     ];
     const rows = sortedAndFiltered.map((a) => {
       const d = getEffectiveDate(a, origemFilter);
       const localEntry = getLocalContato(a);
-      const contatoLabel = a.contatoPlanilha
-        ? "Na planilha"
-        : localEntry?.checked
-        ? "Marcado no Dash"
-        : "Não contactado";
-      const contatoDate =
-        !a.contatoPlanilha && localEntry?.checkedAt
-          ? formatDateDisplay(new Date(localEntry.checkedAt))
-          : "";
+      const contatoLabel =
+        a.contatoPlanilha || localEntry?.checked ? "Contactado" : "Não contactado";
       return [
         a.nome,
         d ? formatDateDisplay(d) : "",
@@ -302,7 +294,6 @@ export default function AltaRendaPage() {
         a.curso,
         STATUS_META[a.status].label,
         contatoLabel,
-        contatoDate,
         a.origem,
       ];
     });
@@ -611,34 +602,27 @@ export default function AltaRendaPage() {
                       {a.contatoPlanilha ? (
                         <span
                           className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                          title="Marcado na coluna 'Contato para ação 10K/mês' da Planilha de Alunos"
+                          title="Contactado (registrado na Planilha de Alunos)"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                          Na planilha
+                          Contactado
                         </span>
                       ) : dashChecked ? (
                         <button
                           type="button"
                           onClick={() => toggleContatoDash(a)}
-                          className="inline-flex flex-col items-start text-left group"
-                          title="Marcado manualmente neste navegador. Clique para desmarcar."
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25 transition-colors"
+                          title="Contactado (clique para desmarcar)"
                         >
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border bg-primary/15 text-primary border-primary/30 group-hover:bg-primary/25 transition-colors">
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                            Contactado
-                          </span>
-                          {localEntry?.checkedAt && (
-                            <span className="text-[10px] text-muted-foreground pl-1 mt-0.5 tabular-nums">
-                              em {formatDateDisplay(new Date(localEntry.checkedAt))}
-                            </span>
-                          )}
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          Contactado
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => toggleContatoDash(a)}
                           className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full border border-border/80 bg-background/50 text-muted-foreground hover:text-foreground hover:border-primary/40 hover:bg-primary/10 transition-colors"
-                          title="Marcar manualmente como contactado neste navegador"
+                          title="Marcar manualmente como contactado"
                         >
                           <Circle className="h-3 w-3 shrink-0" />
                           Marcar contato

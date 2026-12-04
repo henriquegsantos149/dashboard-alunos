@@ -365,7 +365,7 @@ export function getEffectiveDate(a: AltaRendaAluno, origemFilter: OrigemFilter):
   return a.dataPreenchimento || a.dataMatricula || a.dataFormados;
 }
 
-const STATUS_RANK: Record<AltaRendaStatus, number> = { diamante: 3, "10k": 2, potencial: 1 };
+const STATUS_RANK: Record<AltaRendaStatus, number> = { "10k": 3, diamante: 2, potencial: 1 };
 
 export function buildAltaRendaAlunos(data?: SheetsData): AltaRendaAluno[] {
   if (!data) return [];
@@ -512,8 +512,8 @@ export function buildAltaRendaAlunos(data?: SheetsData): AltaRendaAluno[] {
     [email && "e:" + norm(email), nome && "n:" + looseKey(nome)].filter(Boolean) as string[];
 
   const statusFor = (keys: string[]): AltaRendaStatus => {
-    if (keys.some((k) => diamanteKeys.has(k))) return "diamante";
     if (keys.some((k) => tenKKeys.has(k))) return "10k";
+    if (keys.some((k) => diamanteKeys.has(k))) return "diamante";
     return "potencial";
   };
 
