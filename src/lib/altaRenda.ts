@@ -719,7 +719,7 @@ export function buildAltaRendaAlunos(data?: SheetsData): AltaRendaAluno[] {
 
     finalResult.push({
       ...a,
-      contatoPlanilha: checkedInSheet,
+      contatoPlanilha: checkedInSheet || a.status === "10k" || a.status === "diamante",
     });
   }
 

@@ -83,14 +83,12 @@ const PERIODO_OPTIONS = [
   { value: "sem_data", label: "Sem data registrada" },
 ] as const;
 
-type ContatoFilter = "all" | "pendente" | "contactado" | "planilha" | "dash";
+type ContatoFilter = "all" | "contactado" | "pendente";
 
 const CONTATO_FILTER_OPTIONS: { value: ContatoFilter; label: string }[] = [
   { value: "all", label: "Contato 10K: Todos" },
-  { value: "pendente", label: "Ainda não contactados" },
   { value: "contactado", label: "Contactados" },
-  { value: "planilha", label: "Marcados na Planilha" },
-  { value: "dash", label: "Marcados apenas no Dash" },
+  { value: "pendente", label: "Não contactados" },
 ];
 
 type SortOption = "recente" | "antigo" | "nome-asc" | "nome-desc";
@@ -194,13 +192,10 @@ export default function AltaRendaPage() {
       }
 
       const localEntry = getLocalContato(a);
-      const isDashChecked = !!localEntry?.checked;
-      const isContacted = a.contatoPlanilha || isDashChecked;
+      const isContacted = a.contatoPlanilha || !!localEntry?.checked;
 
       if (contatoFilter === "pendente" && isContacted) return false;
       if (contatoFilter === "contactado" && !isContacted) return false;
-      if (contatoFilter === "planilha" && !a.contatoPlanilha) return false;
-      if (contatoFilter === "dash" && (a.contatoPlanilha || !isDashChecked)) return false;
 
       const effectiveDate = getEffectiveDate(a, origemFilter);
 
@@ -602,7 +597,11 @@ export default function AltaRendaPage() {
                       {a.contatoPlanilha ? (
                         <span
                           className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                          title="Contactado (registrado na Planilha de Alunos)"
+                          title={
+                            a.status === "10k" || a.status === "diamante"
+                              ? "Contactado (aluno já participa da ação 10K/Diamante)"
+                              : "Contactado (registrado na Planilha de Alunos)"
+                          }
                         >
                           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                           Contactado
@@ -643,9 +642,10 @@ export default function AltaRendaPage() {
           <span className="font-medium text-foreground/80">Elegibilidade & Contato:</span>{" "}
           exibe alunos de Pós/MBA com matrícula{" "}
           <span className="text-foreground/80">Ativa, Pré-confirmada, Concluída ou Formando</span>{" "}
-          (além de alunos de extensão/cursos livres). Checks da coluna{" "}
+          (além de alunos de extensão/cursos livres). Alunos{" "}
+          <span className="text-foreground/80">10K/mês, Diamante</span> e marcados na coluna{" "}
           <span className="text-foreground/80">Contato para ação 10K/mês</span> da Planilha de Alunos
-          aparecem automaticamente para toda a equipe; marcações manuais feitas no Dash ficam salvas
+          já entram como Contactado para toda a equipe; marcações manuais feitas no Dash ficam salvas
           neste navegador.
         </p>
       </div>

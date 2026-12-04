@@ -132,5 +132,23 @@ describe("altaRenda", () => {
     const result = buildAltaRendaAlunos(data);
     expect(result).toHaveLength(1);
     expect(result[0].status).toBe("10k");
+    expect(result[0].contatoPlanilha).toBe(true);
+  });
+
+  it("marca automaticamente Alunos Diamante como contactados mesmo sem check na planilha", () => {
+    const data = makeBaseSheets({
+      alunosDiamante: [
+        {
+          Nome: "Ana Diamante",
+          Email: "ana.diamante@example.com",
+          "Cursos que fez": "MBA",
+        },
+      ],
+    });
+
+    const result = buildAltaRendaAlunos(data);
+    expect(result).toHaveLength(1);
+    expect(result[0].status).toBe("diamante");
+    expect(result[0].contatoPlanilha).toBe(true);
   });
 });
