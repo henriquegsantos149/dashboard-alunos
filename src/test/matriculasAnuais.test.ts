@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildAnnualAnalysis,
+  buildRecentTimeline,
   computeMatriculasElegiveisPorPos,
 } from "@/components/MatriculasAnuaisSection";
 
@@ -124,5 +125,53 @@ describe("MatriculasAnuaisSection", () => {
     const ytd = buildAnnualAnalysis(entries, "ytd", refDate);
     expect(ytd.totalsByYear[2025]).toBe(1); // Só Maio entra até 15/06
     expect(ytd.totalsByYear[2026]).toBe(1);
+  });
+
+  it("gera série recente (14d, 30d, 6m) com contagem limpa e filtro por pós", () => {
+    const entries = computeMatriculasElegiveisPorPos(
+      [
+        {
+          "Aluno(a)": "Recente 1",
+          "E-mail": "r1@example.com",
+          "Status de Matrícula": "Ativa",
+          "Data de Início": "10/06/2026",
+          _curso: "Pós-GGSR",
+        },
+        {
+          "Aluno(a)": "Recente 2",
+          "E-mail": "r2@example.com",
+          "Status de Matrícula": "Pré-confirmada",
+          "Data de Início": "25/05/2026",
+          _curso: "MBA",
+        },
+        {
+          "Aluno(a)": "Cancelado Recente",
+          "E-mail": "rc@example.com",
+          "Status de Matrícula": "Cancelada",
+          "Data de Início": "12/06/2026",
+          _curso: "Pós-GGSR",
+        },
+        {
+          "Aluno(a)": "Mês Anterior",
+          "E-mail": "r3@example.com",
+          "Status de Matrícula": "Ativa",
+          "Data de Início": "10/02/2026",
+          _curso: "Pós-GGSR",
+        },
+      ],
+      refDate, // 15/06/2026
+    );
+
+    const recent14d = buildRecentTimeline(entries, "all", "14d", refDate);
+    expect(recent14d.points).toHaveLength(14);
+    expect(recent14d.total).toBe(1); // Só 10/06 (Cancelada excluída)
+
+    const recent30d = buildRecentTimeline(entries, "all", "30d", refDate);
+    expect(recent30d.points).toHaveLength(30);
+    expect(recent30d.total).toBe(2); // 10/06 + 25/05
+
+    const recent6mGgsr = buildRecentTimeline(entries, "Pós-GGSR", "6m", refDate);
+    expect(recent6mGgsr.points).toHaveLength(6);
+    expect(recent6mGgsr.total).toBe(2); // 10/06 + 10/02 na GGSR
   });
 });

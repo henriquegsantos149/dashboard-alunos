@@ -9,8 +9,6 @@ import {
   CartesianGrid,
   Cell,
   Legend,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -143,15 +141,6 @@ function matchAtuacao(raw: string): string {
 
 const CURSO_COLORS = SHARED_CURSO_COLORS;
 
-function ymKey(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function formatYm(k: string) {
-  const [y, m] = k.split("-");
-  return `${m}/${y.slice(2)}`;
-}
-
 const ENG_BUCKETS: { label: string; test: (d: number) => boolean; color: string }[] = [
   { label: "0–7 dias", test: (d) => d <= 7, color: SCALE_QUALITY[0] },
   { label: "8–15 dias", test: (d) => d > 7 && d <= 15, color: SCALE_QUALITY[1] },
@@ -160,27 +149,8 @@ const ENG_BUCKETS: { label: string; test: (d: number) => boolean; color: string 
   { label: "60+ dias", test: (d) => d > 60, color: SCALE_QUALITY[4] },
 ];
 
-type Period = "14d" | "30d" | "6m" | "12m" | "all";
-
-const PERIOD_LABELS: Record<Period, string> = {
-  "14d": "Últimas 2 semanas",
-  "30d": "Último mês",
-  "6m": "Últimos 6 meses",
-  "12m": "Últimos 12 meses",
-  all: "Todo o período",
-};
-
-function dKey(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-function formatD(k: string) {
-  const [, m, dd] = k.split("-");
-  return `${dd}/${m}`;
-}
-
 export default function InsightsPage() {
   const { data, isLoading } = useSheetsData();
-  const [period, setPeriod] = useState<Period>("12m");
   const [cursoAval, setCursoAval] = useState<string>("all");
   const [cursoImpacto, setCursoImpacto] = useState<string>("all");
   const [cursoEng, setCursoEng] = useState<string>("all");
@@ -195,43 +165,6 @@ export default function InsightsPage() {
 
 
   const pos = useMemo(() => (data ? allPosRows(data) : []), [data]);
-
-  // 1. Matrículas — agrupado por dia (períodos curtos) ou mês (longos)
-  const timeline = useMemo(() => {
-    const cursos = Object.values(POS_LABELS);
-    const now = new Date();
-    let from: Date | null = null;
-    const useDaily = period === "14d" || period === "30d";
-    if (period === "14d") from = new Date(now.getTime() - 14 * 86400000);
-    else if (period === "30d") from = new Date(now.getTime() - 30 * 86400000);
-    else if (period === "6m") {
-      from = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-    } else if (period === "12m") {
-      from = new Date(now.getFullYear(), now.getMonth() - 11, 1);
-    }
-
-    const byKey = new Map<string, Record<string, number>>();
-    for (const r of pos) {
-      const d = parseDateBR(getCol(r, ["Data de Início"]));
-      if (!d) continue;
-      const y = d.getFullYear();
-      if (y < 2018 || y > now.getFullYear() + 1) continue;
-      if (from && d < from) continue;
-      if (d > now) continue;
-      const k = useDaily ? dKey(d) : ymKey(d);
-      const curso = (r as any)._curso as string;
-      if (!byKey.has(k)) {
-        const init: Record<string, number> = { __total: 0 };
-        cursos.forEach((c) => (init[c] = 0));
-        byKey.set(k, init);
-      }
-      const obj = byKey.get(k)!;
-      obj[curso] = (obj[curso] ?? 0) + 1;
-      obj.__total = (obj.__total ?? 0) + 1;
-    }
-    const sorted = Array.from(byKey.entries()).sort(([a], [b]) => a.localeCompare(b));
-    return sorted.map(([k, v]) => ({ ym: k, label: useDaily ? formatD(k) : formatYm(k), ...v }));
-  }, [pos, period]);
 
   // 2. Engajamento — apenas alunos ativos, segmentado por curso
   const engajamento = useMemo(() => {
@@ -856,60 +789,6 @@ export default function InsightsPage() {
         <TabsContent value="base" className="space-y-6 mt-0">
 
       <MatriculasAnuaisSection posRows={pos} loading={isLoading} />
-
-      <ChartCard
-        title="Evolução de Matrículas"
-        description={`Novas matrículas (Data de Início) — ${PERIOD_LABELS[period].toLowerCase()}`}
-        height={380}
-        action={
-          <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
-            <SelectTrigger className="h-8 w-[180px] text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(PERIOD_LABELS) as Period[]).map((p) => (
-                <SelectItem key={p} value={p} className="text-xs">
-                  {PERIOD_LABELS[p]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
-      >
-        {timeline.length === 0 ? (
-          <div className="h-full grid place-items-center text-xs text-muted-foreground">
-            {isLoading ? "Carregando…" : "Sem dados"}
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={timeline} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} />
-              <XAxis dataKey="label" stroke="hsl(var(--muted-foreground))" fontSize={11} interval="preserveStartEnd" minTickGap={20} />
-              <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} allowDecimals={false} />
-              <Tooltip
-                contentStyle={{
-                  background: "hsl(var(--popover))",
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-              />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              {Object.values(POS_LABELS).map((curso) => (
-                <Line
-                  key={curso}
-                  type="monotone"
-                  dataKey={curso}
-                  stroke={CURSO_COLORS[curso]}
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 4 }}
-                />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        )}
-      </ChartCard>
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <ChartCard

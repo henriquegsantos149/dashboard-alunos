@@ -343,6 +343,80 @@ function formatDeltaPct(curr: number, prev: number): {
   };
 }
 
+export type RecentPeriod = "14d" | "30d" | "6m";
+
+export const RECENT_PERIOD_LABELS: Record<RecentPeriod, string> = {
+  "14d": "Últimas 2 semanas",
+  "30d": "Último mês",
+  "6m": "Últimos 6 meses",
+};
+
+export function buildRecentTimeline(
+  entries: MatriculaUnicaPos[],
+  selectedCurso: string,
+  period: RecentPeriod,
+  referenceDate: Date = new Date(),
+): {
+  points: Array<{ key: string; label: string; total: number } & Record<string, string | number>>;
+  cursosPresentes: string[];
+  total: number;
+} {
+  const endDay = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+  );
+  const cursosSet = new Set<string>();
+  const buckets = new Map<string, { key: string; label: string; total: number } & Record<string, string | number>>();
+
+  const dayKey = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const dayLabel = (d: Date) =>
+    `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const monthKey = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const monthLabel = (d: Date) =>
+    `${MESES_CURTOS[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`;
+
+  if (period === "14d" || period === "30d") {
+    const days = period === "14d" ? 14 : 30;
+    for (let offset = days - 1; offset >= 0; offset--) {
+      const d = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - offset);
+      const k = dayKey(d);
+      buckets.set(k, { key: k, label: dayLabel(d), total: 0 });
+    }
+  } else {
+    for (let offset = 5; offset >= 0; offset--) {
+      const d = new Date(endDay.getFullYear(), endDay.getMonth() - offset, 1);
+      const k = monthKey(d);
+      buckets.set(k, { key: k, label: monthLabel(d), total: 0 });
+    }
+  }
+
+  let total = 0;
+  for (const e of entries) {
+    if (selectedCurso !== "all" && e.curso !== selectedCurso) continue;
+    const entryDay = new Date(e.year, e.month, e.day);
+    if (entryDay > endDay) continue;
+    const k = period === "6m" ? monthKey(entryDay) : dayKey(entryDay);
+    const bucket = buckets.get(k);
+    if (!bucket) continue;
+    bucket[e.curso] = ((bucket[e.curso] as number) ?? 0) + 1;
+    bucket.total += 1;
+    total += 1;
+    cursosSet.add(e.curso);
+  }
+
+  const orderedCursos = Object.values(POS_LABELS).filter((c) => cursosSet.has(c));
+  const extraCursos = Array.from(cursosSet).filter((c) => !orderedCursos.includes(c));
+
+  return {
+    points: Array.from(buckets.values()),
+    cursosPresentes: [...orderedCursos, ...extraCursos],
+    total,
+  };
+}
+
 export function MatriculasAnuaisSection({
   posRows,
   loading,
@@ -356,6 +430,8 @@ export function MatriculasAnuaisSection({
   const [selectedCurso, setSelectedCurso] = useState<string>("all");
   const [baseYear, setBaseYear] = useState<number>(currentYear);
   const [scope, setScope] = useState<ComparisonScope>("full");
+  const [chartMode, setChartMode] = useState<"yoy" | "recent">("yoy");
+  const [recentPeriod, setRecentPeriod] = useState<RecentPeriod>("30d");
 
   const entries = useMemo(() => computeMatriculasElegiveisPorPos(posRows, now), [posRows, now]);
 
@@ -425,6 +501,11 @@ export function MatriculasAnuaisSection({
       diff: b.curr - b.prev,
     }));
   }, [entries, selectedCurso, scope, prevYear, effectiveBaseYear, now]);
+
+  const recentTimeline = useMemo(
+    () => buildRecentTimeline(entries, selectedCurso, recentPeriod, now),
+    [entries, selectedCurso, recentPeriod, now],
+  );
 
   const refDateLabel = `${String(now.getDate()).padStart(2, "0")}/${String(
     now.getMonth() + 1,
@@ -814,29 +895,77 @@ export function MatriculasAnuaisSection({
         </div>
       </div>
 
-      {/* Gráfico Comparativo Mês a Mês (prevYear vs effectiveBaseYear) */}
-      <div className="space-y-2 pt-1">
-        <div className="flex items-center justify-between">
+      {/* Gráfico: Comparativo Mês a Mês OU Ritmo Recente */}
+      <div className="space-y-3 pt-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-foreground">
-              Comparativo Mês a Mês: {prevYear} vs {effectiveBaseYear} —{" "}
+              {chartMode === "yoy"
+                ? `Comparativo Mês a Mês: ${prevYear} vs ${effectiveBaseYear}`
+                : `Ritmo Recente (${RECENT_PERIOD_LABELS[recentPeriod].toLowerCase()} · ${recentTimeline.total} matrículas)`}{" "}
+              —{" "}
               <span className="text-primary">
                 {selectedCurso === "all" ? "Todas as Pós" : selectedCurso}
               </span>
             </h3>
             <p className="text-xs text-muted-foreground">
-              Identifique em quais meses do ano houve crescimento ou queda de novas matrículas.
+              {chartMode === "yoy"
+                ? "Identifique em quais meses do ano houve crescimento ou queda de novas matrículas."
+                : "Acompanhamento de curto prazo com a mesma contagem limpa (sem canceladas/indeferidas e sem duplicidade)."}
             </p>
           </div>
-          {selectedCurso !== "all" && (
-            <button
-              type="button"
-              onClick={() => setSelectedCurso("all")}
-              className="text-xs text-primary hover:underline"
-            >
-              Ver todas as pós
-            </button>
-          )}
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setChartMode("yoy")}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  chartMode === "yoy"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Mês a Mês ({prevYear} vs {effectiveBaseYear})
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartMode("recent")}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  chartMode === "recent"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Ritmo Recente
+              </button>
+            </div>
+
+            {chartMode === "recent" && (
+              <Select value={recentPeriod} onValueChange={(v) => setRecentPeriod(v as RecentPeriod)}>
+                <SelectTrigger className="h-8 w-[170px] text-xs bg-background/60">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(RECENT_PERIOD_LABELS) as RecentPeriod[]).map((p) => (
+                    <SelectItem key={p} value={p} className="text-xs">
+                      {RECENT_PERIOD_LABELS[p]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {selectedCurso !== "all" && (
+              <button
+                type="button"
+                onClick={() => setSelectedCurso("all")}
+                className="text-xs text-primary hover:underline ml-1"
+              >
+                Ver todas as pós
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="h-[300px] w-full pt-2">
@@ -844,7 +973,7 @@ export function MatriculasAnuaisSection({
             <div className="h-full grid place-items-center text-xs text-muted-foreground">
               Carregando…
             </div>
-          ) : (
+          ) : chartMode === "yoy" ? (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={monthlyComparison}
@@ -887,6 +1016,61 @@ export function MatriculasAnuaisSection({
                   fill={courseBarColor}
                   radius={[4, 4, 0, 0]}
                 />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : recentTimeline.total === 0 ? (
+            <div className="h-full grid place-items-center text-xs text-muted-foreground">
+              Nenhuma nova matrícula registrada neste recorte recente.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={recentTimeline.points}
+                margin={{ top: 8, right: 16, left: 0, bottom: 4 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="hsl(var(--border))"
+                  opacity={0.4}
+                />
+                <XAxis
+                  dataKey="label"
+                  stroke="hsl(var(--muted-foreground))"
+                  fontSize={11}
+                  interval={recentPeriod === "30d" ? 2 : 0}
+                />
+                <YAxis
+                  stroke="hsl(var(--muted-foreground))"
+                  fontSize={11}
+                  allowDecimals={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "hsl(var(--popover))",
+                    border: "1px solid hsl(var(--border))",
+                    borderRadius: 8,
+                    fontSize: 12,
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                {selectedCurso === "all" ? (
+                  recentTimeline.cursosPresentes.map((curso) => (
+                    <Bar
+                      key={curso}
+                      dataKey={curso}
+                      stackId="recent"
+                      fill={CURSO_COLORS[curso] ?? "hsl(var(--primary))"}
+                      radius={[2, 2, 0, 0]}
+                    />
+                  ))
+                ) : (
+                  <Bar
+                    dataKey="total"
+                    name={selectedCurso}
+                    fill={courseBarColor}
+                    radius={[4, 4, 0, 0]}
+                  />
+                )}
               </BarChart>
             </ResponsiveContainer>
           )}
