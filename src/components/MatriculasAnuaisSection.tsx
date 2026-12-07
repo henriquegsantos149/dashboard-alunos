@@ -577,16 +577,15 @@ export function MatriculasAnuaisSection({
   return (
     <section className="rounded-2xl border border-border bg-card/70 backdrop-blur-md p-6 space-y-6">
       {/* Cabeçalho & Controles */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-border/60 pb-5">
-        <div>
-          <h2 className="text-xl font-bold flex items-center gap-2 text-foreground tracking-tight">
-            <BarChart3 className="h-5 w-5 text-primary" />
-            Comparativo Anual de Novas Matrículas (Pós-Graduações)
+      <div className="flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-4 border-b border-border/60 pb-5">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2 text-foreground tracking-tight">
+            <BarChart3 className="h-5 w-5 text-primary shrink-0" />
+            <span>Comparativo Anual de Novas Matrículas</span>
           </h2>
-          <p className="text-xs text-muted-foreground mt-1 max-w-2xl">
-            Evolução ano a ano a partir de 2024 pela <span className="text-foreground font-medium">Data de Início</span>,
-            deduplicada por aluno em cada pós (exclui Canceladas e Indeferidas; inclui Ativa, Pré-confirmada,
-            Formando, Concluída e Não concluída).
+          <p className="text-xs text-muted-foreground mt-1">
+            Pós-graduações a partir de 2024 pela{" "}
+            <span className="text-foreground font-medium">Data de Início</span>, sem duplicidade por aluno+pós e sem Canceladas/Indeferidas.
           </p>
         </div>
 
@@ -716,8 +715,8 @@ export function MatriculasAnuaisSection({
         <StatCard
           color="pink"
           icon={Sparkles}
-          label={`Novos vs Recompra (${effectiveBaseYear})`}
-          value={`${kpi.novosCurr} novos`}
+          label={`Novos em ${effectiveBaseYear}`}
+          value={kpi.novosCurr}
           hint={`${kpi.upgradesCurr} já eram alunos (2ª+ pós)`}
           info={`Das ${kpi.currCount} matrículas de ${effectiveBaseYear}, ${kpi.novosCurr} são de pessoas fazendo sua 1ª pós na Ambiental Pro e ${kpi.upgradesCurr} são de alunos que já tinham matrícula em outra pós antes.`}
           loading={loading}
@@ -897,7 +896,7 @@ export function MatriculasAnuaisSection({
 
       {/* Gráfico: Comparativo Mês a Mês OU Ritmo Recente */}
       <div className="space-y-3 pt-1">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-foreground">
               {chartMode === "yoy"
