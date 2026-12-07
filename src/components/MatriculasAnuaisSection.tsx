@@ -33,7 +33,7 @@ import {
 
 type Row = Record<string, string> & { _curso?: string };
 
-export const MIN_MATRICULA_YEAR = 2023;
+export const MIN_MATRICULA_YEAR = 2024;
 
 const VALID_STATUSES = new Set([
   "Ativa",
@@ -503,7 +503,7 @@ export function MatriculasAnuaisSection({
             Comparativo Anual de Novas Matrículas (Pós-Graduações)
           </h2>
           <p className="text-xs text-muted-foreground mt-1 max-w-2xl">
-            Evolução ano a ano a partir de 2023 pela <span className="text-foreground font-medium">Data de Início</span>,
+            Evolução ano a ano a partir de 2024 pela <span className="text-foreground font-medium">Data de Início</span>,
             deduplicada por aluno em cada pós (exclui Canceladas e Indeferidas; inclui Ativa, Pré-confirmada,
             Formando, Concluída e Não concluída).
           </p>
@@ -635,9 +635,10 @@ export function MatriculasAnuaisSection({
         <StatCard
           color="pink"
           icon={Sparkles}
-          label={`Perfil em ${effectiveBaseYear}`}
+          label={`Novos vs Recompra (${effectiveBaseYear})`}
           value={`${kpi.novosCurr} novos`}
-          hint={`${kpi.upgradesCurr} recompras / 2ª pós`}
+          hint={`${kpi.upgradesCurr} já eram alunos (2ª+ pós)`}
+          info={`Das ${kpi.currCount} matrículas de ${effectiveBaseYear}, ${kpi.novosCurr} são de pessoas fazendo sua 1ª pós na Ambiental Pro e ${kpi.upgradesCurr} são de alunos que já tinham matrícula em outra pós antes.`}
           loading={loading}
         />
       </div>

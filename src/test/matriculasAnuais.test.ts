@@ -7,14 +7,14 @@ import {
 describe("MatriculasAnuaisSection", () => {
   const refDate = new Date(2026, 5, 15); // 15/06/2026
 
-  it("considera anos a partir de 2023, inclui Não concluída, exclui Cancelada/Indeferida e deduplica por aluno+pós", () => {
+  it("considera anos a partir de 2024, inclui Não concluída, exclui Cancelada/Indeferida e deduplica por aluno+pós", () => {
     const rows = [
-      // Antes de 2023 -> ignorado
+      // Antes de 2024 -> ignorado
       {
-        "Aluno(a)": "Veterano 2022",
-        "E-mail": "vet2022@example.com",
+        "Aluno(a)": "Veterano 2023",
+        "E-mail": "vet2023@example.com",
         "Status de Matrícula": "Concluída",
-        "Data de Início": "10/08/2022",
+        "Data de Início": "10/08/2023",
         _curso: "Pós-GGSR",
       },
       // Cancelou na Pós-GGSR em 2025 e abriu outra Ativa em 2025 -> conta apenas 1 (a Ativa)
@@ -75,10 +75,9 @@ describe("MatriculasAnuaisSection", () => {
     expect(anaMba?.isNovoNaCasa).toBe(false);
 
     const analysis = buildAnnualAnalysis(entries, "full", refDate);
-    expect(analysis.years).toEqual([2023, 2024, 2025, 2026]);
+    expect(analysis.years).toEqual([2024, 2025, 2026]);
 
     const ggsrRow = analysis.rows.find((r) => r.curso === "Pós-GGSR")!;
-    expect(ggsrRow.countsByYear[2023]).toBe(0);
     expect(ggsrRow.countsByYear[2024]).toBe(2); // Maria + Ana
     expect(ggsrRow.countsByYear[2025]).toBe(1); // Carlos (apenas 1x)
     expect(ggsrRow.countsByYear[2026]).toBe(0);
