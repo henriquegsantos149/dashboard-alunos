@@ -164,6 +164,22 @@ export function getCol(row: AlunoRow, names: string[]): string {
   return "";
 }
 
+const MATRICULA_ID_HEADERS = new Set([
+  "matrícula / id",
+  "matricula / id",
+  "matrícula",
+  "matricula",
+  "cpf",
+  "id",
+]);
+
+export function getMatriculaId(row: AlunoRow): string {
+  for (const k of Object.keys(row)) {
+    if (MATRICULA_ID_HEADERS.has(norm(k)) && row[k]) return row[k].trim();
+  }
+  return "";
+}
+
 export function parseDateBR(value: string): Date | null {
   if (!value) return null;
   const s = value.trim();

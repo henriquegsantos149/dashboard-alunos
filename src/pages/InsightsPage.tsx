@@ -78,6 +78,7 @@ import {
 } from "@/lib/sheets";
 import { ChartCard } from "@/components/Charts";
 import { B2BModule, buildB2BRows, normalizeCurso, formatPhone } from "@/components/B2BModule";
+import { MatriculasAnuaisSection } from "@/components/MatriculasAnuaisSection";
 import { PALETTE, CURSO_COLORS as SHARED_CURSO_COLORS, SCALE_QUALITY, ATUACAO_COLORS, TIPO_INST_COLORS } from "@/lib/chartColors";
 import oldFormDataRaw from "@/data/oldForm.json";
 
@@ -853,6 +854,8 @@ export default function InsightsPage() {
         </TabsList>
 
         <TabsContent value="base" className="space-y-6 mt-0">
+
+      <MatriculasAnuaisSection posRows={pos} loading={isLoading} />
 
       <ChartCard
         title="Evolução de Matrículas"

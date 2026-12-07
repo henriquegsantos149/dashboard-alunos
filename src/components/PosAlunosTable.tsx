@@ -26,7 +26,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { getCol } from "@/lib/sheets";
+import { getCol, getMatriculaId } from "@/lib/sheets";
 
 type Row = Record<string, string> & { _curso?: string };
 
@@ -151,7 +151,7 @@ export function computePosAlunosElegiveis(rows: Row[]): PosAlunoItem[] {
 
     const nome = getCol(r, ["Aluno(a)", "Nome do Aluno", "Aluno", "Nome"]).trim();
     const email = getCol(r, ["E-mail", "Email"]).trim();
-    const matricula = getCol(r, ["Matrícula / ID", "Matrícula", "CPF"]).trim();
+    const matricula = getMatriculaId(r);
     const telefone = getCol(r, ["Whatsapp", "WhatsApp", "Telefone", "Celular", "Contato"]).trim();
     const curso = (r._curso as string) || getCol(r, ["Nome do Curso", "Curso"]).trim() || "—";
     const dataInicio = formatDateSimple(

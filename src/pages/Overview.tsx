@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Users, UserCheck, GraduationCap, Activity, UserX, Cake, Clock, AlertTriangle } from "lucide-react";
-import { useSheetsData, allPosRows, getCol, parseDateBR, daysSince, POS_LABELS, fichaMatriculaPosMba, isWorkshopIACourse } from "@/lib/sheets";
+import { useSheetsData, allPosRows, getCol, getMatriculaId, parseDateBR, daysSince, POS_LABELS, fichaMatriculaPosMba, isWorkshopIACourse } from "@/lib/sheets";
 import { StatCard } from "@/components/StatCard";
 import { ChartCard, HBarChart, DonutChart, ChartLegend } from "@/components/Charts";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -282,7 +282,7 @@ export default function Overview() {
       const status = matchStatus(getCol(r, ["Status de Matrícula"]));
       const nome = getCol(r, ["Aluno(a)", "Nome do Aluno", "Aluno", "Nome"]).trim();
       const email = getCol(r, ["E-mail", "Email"]).trim().toLowerCase();
-      const matricula = getCol(r, ["Matrícula / ID", "Matrícula", "CPF"]).trim();
+      const matricula = getMatriculaId(r);
       const idKey = matricula || email || (nome ? "n:" + stripAccents(nome) : "");
       if (idKey && status !== "Cancelada" && status !== "Indeferida") uniq.add(idKey);
       const isActive = ACTIVE_STATUSES.has(status);
