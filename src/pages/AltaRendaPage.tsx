@@ -29,9 +29,18 @@ import {
   CheckCircle2,
   Circle,
   CheckSquare,
+  History,
+  Undo2,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -40,6 +49,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StatCard } from "@/components/StatCard";
+import { toast } from "sonner";
 
 const STATUS_META: Record<AltaRendaStatus, { label: string; className: string; icon: any }> = {
   diamante: {
@@ -83,12 +93,13 @@ const PERIODO_OPTIONS = [
   { value: "sem_data", label: "Sem data registrada" },
 ] as const;
 
-type ContatoFilter = "all" | "contactado" | "pendente";
+type ContatoFilter = "all" | "contactado" | "pendente" | "manual";
 
 const CONTATO_FILTER_OPTIONS: { value: ContatoFilter; label: string }[] = [
-  { value: "all", label: "Contato 10K: Todos" },
+  { value: "all", label: "Todos" },
   { value: "contactado", label: "Contactados" },
   { value: "pendente", label: "Não contactados" },
+  { value: "manual", label: "Marcados neste navegador" },
 ];
 
 type SortOption = "recente" | "antigo" | "nome-asc" | "nome-desc";
@@ -118,6 +129,19 @@ function loadLocalContatos(): Record<string, LocalContatoEntry> {
   }
 }
 
+function formatCheckedAt(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function AltaRendaPage() {
   const { data, isLoading } = useSheetsData();
   const [query, setQuery] = useState("");
@@ -127,6 +151,7 @@ export default function AltaRendaPage() {
   const [periodoFilter, setPeriodoFilter] = useState<PeriodoFilter>("all");
   const [contatoFilter, setContatoFilter] = useState<ContatoFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("recente");
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [localContatos, setLocalContatos] = useState<Record<string, LocalContatoEntry>>(() =>
     loadLocalContatos(),
   );
@@ -151,24 +176,64 @@ export default function AltaRendaPage() {
     return null;
   };
 
-  const toggleContatoDash = (a: AltaRendaAluno) => {
+  const applyLocalContato = (
+    a: AltaRendaAluno,
+    checked: boolean,
+    checkedAt?: string,
+  ) => {
     if (a.contatoPlanilha) return;
     setLocalContatos((prev) => {
       const next = { ...prev };
-      const isChecked =
-        !!prev[a.contactKey]?.checked || a.allKeys.some((k) => !!prev[k]?.checked);
-      if (isChecked) {
+      if (!checked) {
         delete next[a.contactKey];
         for (const k of a.allKeys) delete next[k];
       } else {
         next[a.contactKey] = {
           checked: true,
-          checkedAt: new Date().toISOString(),
+          checkedAt: checkedAt || new Date().toISOString(),
         };
       }
       return next;
     });
   };
+
+  const toggleContatoDash = (a: AltaRendaAluno) => {
+    if (a.contatoPlanilha) return;
+    const existing = getLocalContato(a);
+    const nextChecked = !existing?.checked;
+    applyLocalContato(a, nextChecked);
+
+    if (nextChecked) {
+      toast.success(`Contato marcado: ${a.nome || "Aluno"}`, {
+        description: "Salvo neste navegador.",
+        duration: 7000,
+        action: {
+          label: "Desfazer",
+          onClick: () => applyLocalContato(a, false),
+        },
+      });
+    } else {
+      toast(`Contato desmarcado: ${a.nome || "Aluno"}`, {
+        duration: 5000,
+        action: {
+          label: "Desfazer",
+          onClick: () => applyLocalContato(a, true, existing?.checkedAt),
+        },
+      });
+    }
+  };
+
+  const manualContatos = useMemo(() => {
+    return alunos
+      .map((a) => {
+        if (a.contatoPlanilha) return null;
+        const entry = getLocalContato(a);
+        if (!entry?.checked) return null;
+        return { aluno: a, checkedAt: entry.checkedAt };
+      })
+      .filter((x): x is { aluno: AltaRendaAluno; checkedAt: string } => x !== null)
+      .sort((x, y) => new Date(y.checkedAt).getTime() - new Date(x.checkedAt).getTime());
+  }, [alunos, localContatos]);
 
   const filtered = useMemo(() => {
     const q = stripAccents(query);
@@ -192,10 +257,12 @@ export default function AltaRendaPage() {
       }
 
       const localEntry = getLocalContato(a);
-      const isContacted = a.contatoPlanilha || !!localEntry?.checked;
+      const isLocalChecked = !!localEntry?.checked;
+      const isContacted = a.contatoPlanilha || isLocalChecked;
 
       if (contatoFilter === "pendente" && isContacted) return false;
       if (contatoFilter === "contactado" && !isContacted) return false;
+      if (contatoFilter === "manual" && (a.contatoPlanilha || !isLocalChecked)) return false;
 
       const effectiveDate = getEffectiveDate(a, origemFilter);
 
@@ -427,8 +494,21 @@ export default function AltaRendaPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
-          <div className="text-xs text-muted-foreground">
-            {sortedAndFiltered.length} de {alunos.length} alunos
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              {sortedAndFiltered.length} de {alunos.length} alunos
+            </span>
+            {manualContatos.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400 hover:bg-emerald-500/20 transition-colors"
+                title="Ver e desfazer marcações manuais feitas neste navegador"
+              >
+                <History className="h-3 w-3" />
+                Marcações manuais ({manualContatos.length})
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Select value={periodoFilter} onValueChange={(v) => setPeriodoFilter(v as PeriodoFilter)}>
@@ -599,8 +679,12 @@ export default function AltaRendaPage() {
                         <button
                           type="button"
                           onClick={() => toggleContatoDash(a)}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25 transition-colors"
-                          title="Contactado (clique para desmarcar)"
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-destructive/15 hover:text-destructive hover:border-destructive/40 transition-colors"
+                          title={
+                            localEntry?.checkedAt
+                              ? `Marcado em ${formatCheckedAt(localEntry.checkedAt)} — clique para desmarcar`
+                              : "Contactado (clique para desmarcar)"
+                          }
                         >
                           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                           Contactado
@@ -638,6 +722,56 @@ export default function AltaRendaPage() {
           neste navegador.
         </p>
       </div>
+
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <History className="h-4 w-4 text-primary" />
+              Contatos marcados neste navegador
+            </DialogTitle>
+            <DialogDescription>
+              Ordenados do clique mais recente ao mais antigo. Você pode conferir data/hora e desmarcar qualquer contato feito por engano.
+            </DialogDescription>
+          </DialogHeader>
+
+          {manualContatos.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Nenhum contato marcado manualmente neste navegador.
+            </p>
+          ) : (
+            <ul className="max-h-[55vh] overflow-y-auto divide-y divide-border rounded-lg border border-border">
+              {manualContatos.map(({ aluno: item, checkedAt }) => (
+                <li
+                  key={item.contactKey}
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{item.nome || "—"}</div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {item.telefone ? formatPhone(item.telefone) : "sem telefone"}
+                      {item.curso && ` · ${item.curso}`}
+                    </div>
+                    <div className="text-[11px] text-emerald-400/90 mt-0.5">
+                      Marcado em {formatCheckedAt(checkedAt) || "data não registrada"}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => toggleContatoDash(item)}
+                    className="shrink-0 h-8 text-xs text-muted-foreground hover:text-destructive hover:border-destructive/40"
+                  >
+                    <Undo2 className="h-3.5 w-3.5 mr-1.5" />
+                    Desmarcar
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
