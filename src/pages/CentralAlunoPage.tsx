@@ -1,58 +1,15 @@
 import { useMemo, useState } from "react";
-import { Search, User, Mail, Phone, GraduationCap, Briefcase, Wallet, BookOpen, Clock, Calendar, FileText } from "lucide-react";
-import { useSheetsData, allPosRows, getCol, parseDateBR, daysSince } from "@/lib/sheets";
+import { Search, User, Mail, Phone, GraduationCap, Briefcase, Wallet, Building2, BookOpen, Clock, Calendar, FileText, MessageSquareQuote } from "lucide-react";
+import { useSheetsData } from "@/lib/sheets";
+import { buildPerfisCentral, looseKey, onlyDigits, stripAccents, type Perfil } from "@/lib/centralAluno";
 import oldFormDataRaw from "@/data/oldForm.json";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cursoColor } from "@/lib/chartColors";
 import { collectDepoimentos, type Depoimento } from "@/lib/depoimentos";
 import { DepoimentoCard } from "@/components/Depoimentos";
-import { MessageSquareQuote } from "lucide-react";
 
 const oldFormData = oldFormDataRaw as Record<string, string>[];
-
-const stripAccents = (s: string) =>
-  (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-const looseKey = (s: string) => stripAccents(s).replace(/[^a-z0-9]/g, "");
-const normEmail = (s: string) => (s || "").toLowerCase().trim();
-const onlyDigits = (s: string) => (s || "").replace(/\D/g, "");
-
-function sanitize(s: string): string {
-  const t = (s || "").replace(/\s+/g, " ").trim();
-  if (!t) return "";
-  return t
-    .toLowerCase()
-    .replace(/(^|[\s\-/(])([a-zà-ÿ])/g, (_m, sep: string, ch: string) => sep + ch.toUpperCase());
-}
-
-function formatPhone(raw: string) {
-  const d = onlyDigits(raw);
-  if (!d) return "";
-  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) {
-    const rest = d.slice(2);
-    const ddd = rest.slice(0, 2);
-    const num = rest.slice(2);
-    const mid = num.length === 9 ? num.slice(0, 5) : num.slice(0, 4);
-    const end = num.length === 9 ? num.slice(5) : num.slice(4);
-    return `+55 (${ddd}) ${mid}-${end}`;
-  }
-  if (d.length === 11) return `+55 (${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-  if (d.length === 10) return `+55 (${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  return raw;
-}
-
-function matchStatus(raw: string): string {
-  const v = stripAccents(raw);
-  if (!v) return "";
-  if (v.includes("pre-confirm") || v.includes("preconfirm")) return "Pré-confirmada";
-  if (v.includes("ativa")) return "Ativa";
-  if (v.includes("cancel")) return "Cancelada";
-  if (v.includes("nao conclu")) return "Não concluída";
-  if (v.includes("conclu")) return "Concluída";
-  if (v.includes("formando")) return "Formando";
-  if (v.includes("indefer")) return "Indeferida";
-  return raw || "";
-}
 
 const STATUS_COLOR: Record<string, string> = {
   "Ativa": "bg-info/15 text-info border-info/30",
@@ -64,28 +21,6 @@ const STATUS_COLOR: Record<string, string> = {
   "Não concluída": "bg-muted text-muted-foreground border-border",
 };
 
-type CursoItem = {
-  tipo: "Pós-Graduação" | "Extensão";
-  nome: string;
-  status?: string;
-  dataInicio?: string;
-  ultimoAcessoDias?: number | null;
-};
-
-type Perfil = {
-  key: string;
-  nome: string;
-  email: string;
-  telefone: string;
-  formacao: string;
-  atuacao: string;
-  renda: string;
-  ehSomenteExtensao: boolean;
-  cursos: CursoItem[];
-  ultimoAcessoDias: number | null;
-  observacao: string;
-};
-
 const FALLBACK = "Não informado (Histórico de Extensão)";
 const NI = "Não informado";
 
@@ -95,157 +30,7 @@ export default function CentralAlunoPage() {
 
   const depoimentos = useMemo(() => collectDepoimentos(data), [data]);
 
-  const perfis = useMemo<Perfil[]>(() => {
-    if (!data) return [];
-
-    const byKey = new Map<string, Perfil>();
-    const emailIndex = new Map<string, string>(); // email -> key
-    const nameIndex = new Map<string, string>(); // nameKey -> key
-
-    function resolveKey(email: string, nome: string): string {
-      const ek = email ? normEmail(email) : "";
-      const nk = nome ? looseKey(nome) : "";
-      if (ek && emailIndex.has(ek)) return emailIndex.get(ek)!;
-      if (!ek && nk && nameIndex.has(nk)) return nameIndex.get(nk)!;
-      const key = ek ? "e:" + ek : "n:" + nk;
-      if (ek) emailIndex.set(ek, key);
-      if (nk) nameIndex.set(nk, key);
-      return key;
-    }
-
-    function ensure(email: string, nome: string): Perfil {
-      const key = resolveKey(email, nome);
-      let p = byKey.get(key);
-      if (!p) {
-        p = {
-          key,
-          nome: sanitize(nome) || "(sem nome)",
-          email: normEmail(email),
-          telefone: "",
-          formacao: "",
-          atuacao: "",
-          renda: "",
-          ehSomenteExtensao: true,
-          cursos: [],
-          ultimoAcessoDias: null,
-          observacao: "",
-        };
-        byKey.set(key, p);
-      } else {
-        if (!p.nome || p.nome === "(sem nome)") p.nome = sanitize(nome) || p.nome;
-        if (!p.email && email) p.email = normEmail(email);
-      }
-      return p;
-    }
-
-    // 1) Pós/MBA — fonte primária dos cursos de pós
-    for (const r of allPosRows(data)) {
-      const curso = (r as any)._curso as string;
-      const nome = getCol(r, ["Aluno(a)", "Nome do Aluno", "Aluno", "Nome"]).trim();
-      const email = getCol(r, ["E-mail", "Email"]).trim();
-      const tel = getCol(r, ["Whatsapp", "WhatsApp", "Telefone", "Celular", "Contato"]).trim();
-      const status = matchStatus(getCol(r, ["Status de Matrícula"]));
-      const inicioRaw = getCol(r, ["Data de Início", "Data de início", "Início", "Data de Matrícula"]).trim();
-      const ultAcessoDate = parseDateBR(getCol(r, ["Último Acesso", "Último acesso"]));
-      const ultDias = daysSince(ultAcessoDate);
-      const formacao = getCol(r, ["Formação", "Formação Acadêmica"]);
-      const observacao = getCol(r, ["Observação", "Observacao", "Observações"]).trim();
-      if (!nome && !email) continue;
-      const p = ensure(email, nome);
-      if (!p.telefone) p.telefone = formatPhone(tel);
-      if (!p.formacao && formacao) p.formacao = sanitize(formacao);
-      if (observacao && observacao.length > (p.observacao?.length ?? 0)) p.observacao = observacao;
-      p.ehSomenteExtensao = false;
-      p.cursos.push({
-        tipo: "Pós-Graduação",
-        nome: curso,
-        status,
-        dataInicio: inicioRaw,
-        ultimoAcessoDias: ultDias,
-      });
-      if (ultDias !== null && (p.ultimoAcessoDias === null || ultDias < p.ultimoAcessoDias)) {
-        p.ultimoAcessoDias = ultDias;
-      }
-    }
-
-    // 2) Ficha de Matrícula (Pós + Extensão) — cadastro + curso indicado
-    const fichas = [
-      ...data.fichaMatricula.map((r) => ({ r, src: "ficha" as const })),
-      ...data.formados.map((r) => ({ r, src: "formados" as const })),
-      ...oldFormData.map((r) => ({ r, src: "old" as const })),
-    ];
-    for (const { r } of fichas) {
-      const email = getCol(r, [
-        "Qual o e-mail que você utilizou na sua matrícula?",
-        "Qual o e-mail que você utilizou em sua matrícula?",
-        "E-mail",
-        "Email",
-      ]).trim();
-      const nome = getCol(r, ["Qual o seu nome?", "Nome"]).trim();
-      if (!email && !nome) continue;
-      const tel = getCol(r, [
-        "Qual o seu Whatsapp (com DDD)?",
-        "Qual é o seu Whatsapp (com DDD)?",
-        "Whatsapp",
-        "WhatsApp",
-        "Telefone",
-        "Celular",
-        "Contato",
-      ]);
-      const renda = getCol(r, [
-        "Para entendermos melhor o perfil dos nossos alunos, qual faixa de renda mensal mais se aproxima da sua realidade atualmente?",
-        "faixa de renda",
-      ]);
-      const atuacao = getCol(r, [
-        "Qual alternativa melhor descreve a sua principal atuação e momento profissional hoje?",
-        "principal atuação",
-        "Atuação",
-      ]);
-      const formacao = getCol(r, [
-        "Qual a sua formação acadêmica?",
-        "Qual sua formação acadêmica?",
-        "Formação acadêmica",
-        "Formação Acadêmica",
-        "Formação",
-      ]);
-      const formacaoMatricula = getCol(r, [
-        "Você se matriculou em qual das nossas formações?",
-        "Você se matriculou em qual das nossas formações",
-        "qual das nossas formações",
-      ]);
-
-      const p = ensure(email, nome);
-      if (!p.telefone) p.telefone = formatPhone(tel);
-      if (!p.formacao && formacao) p.formacao = sanitize(formacao);
-      if (!p.atuacao && atuacao) p.atuacao = sanitize(atuacao);
-      if (!p.renda && renda) p.renda = renda.trim();
-
-      if (formacaoMatricula) {
-        const nLower = stripAccents(formacaoMatricula);
-        const isPos =
-          nLower.includes("pos-grad") ||
-          nLower.includes("pos grad") ||
-          nLower.includes("mba");
-        const tipo: "Pós-Graduação" | "Extensão" = isPos ? "Pós-Graduação" : "Extensão";
-        // Dedup: não adicionar pós duplicada que já veio das planilhas oficiais
-        const exists = p.cursos.some(
-          (c) => stripAccents(c.nome) === nLower || (tipo === "Pós-Graduação" && c.tipo === "Pós-Graduação"),
-        );
-        if (!exists) {
-          p.cursos.push({ tipo, nome: formacaoMatricula.trim() });
-          if (tipo === "Pós-Graduação") p.ehSomenteExtensao = false;
-        } else if (tipo === "Extensão") {
-          // ainda assim, garantir presença da extensão única
-          const extExists = p.cursos.some(
-            (c) => c.tipo === "Extensão" && stripAccents(c.nome) === nLower,
-          );
-          if (!extExists) p.cursos.push({ tipo, nome: formacaoMatricula.trim() });
-        }
-      }
-    }
-
-    return Array.from(byKey.values()).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  }, [data]);
+  const perfis = useMemo<Perfil[]>(() => buildPerfisCentral(data, oldFormData), [data]);
 
   const resultados = useMemo(() => {
     const q = stripAccents(query);
@@ -257,7 +42,8 @@ export default function CentralAlunoPage() {
         if (!q) return false;
         return (
           stripAccents(p.nome).includes(q) ||
-          stripAccents(p.email).includes(q)
+          stripAccents(p.email).includes(q) ||
+          stripAccents(p.empresa).includes(q)
         );
       })
       .slice(0, 50);
@@ -290,7 +76,7 @@ export default function CentralAlunoPage() {
               setQuery(e.target.value);
               setSelectedKey(null);
             }}
-            placeholder={isLoading ? "Carregando base de alunos…" : "Busque por Nome, E-mail ou Telefone…"}
+            placeholder={isLoading ? "Carregando base de alunos…" : "Busque por Nome, E-mail, Telefone ou Empresa/Órgão…"}
             className="pl-9 h-11"
             disabled={isLoading}
           />
@@ -315,7 +101,9 @@ export default function CentralAlunoPage() {
                   <div className="min-w-0">
                     <div className="font-medium truncate">{p.nome}</div>
                     <div className="text-xs text-muted-foreground truncate">
-                      {p.email || "sem e-mail"} {p.telefone && `· ${p.telefone}`}
+                      {p.email || "sem e-mail"}
+                      {p.telefone && ` · ${p.telefone}`}
+                      {p.empresa && ` · ${p.empresa}`}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -411,6 +199,12 @@ function PerfilDetalhe({
           <Field icon={GraduationCap} label="Formação" value={show(perfil.formacao)} />
           <Field icon={Briefcase} label="Atuação" value={show(perfil.atuacao)} />
           <Field icon={Wallet} label="Renda" value={show(perfil.renda)} />
+          <Field
+            icon={Building2}
+            label="Empresa / Órgão / Instituição"
+            value={show(perfil.empresa)}
+            className="md:col-span-2 lg:col-span-3"
+          />
         </div>
         {extensao && (
           <p className="mt-4 text-[11px] text-muted-foreground">
@@ -530,14 +324,16 @@ function Field({
   icon: Icon,
   label,
   value,
+  className = "",
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   value: string;
+  className?: string;
 }) {
   const isPlaceholder = value === FALLBACK || value === NI || value.startsWith("Rastreamento");
   return (
-    <div className="flex items-start gap-3">
+    <div className={`flex items-start gap-3 ${className}`}>
       <div className="h-8 w-8 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
         <Icon className="h-4 w-4" />
       </div>

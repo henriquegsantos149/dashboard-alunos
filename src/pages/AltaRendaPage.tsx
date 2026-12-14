@@ -94,8 +94,8 @@ const CONTATO_FILTER_OPTIONS: { value: ContatoFilter; label: string }[] = [
 type SortOption = "recente" | "antigo" | "nome-asc" | "nome-desc";
 
 const SORT_OPTIONS = [
-  { value: "recente", label: "Mais recentes primeiro (Data ↓)" },
-  { value: "antigo", label: "Mais antigos primeiro (Data ↑)" },
+  { value: "recente", label: "Mais recentes primeiro" },
+  { value: "antigo", label: "Mais antigos primeiro" },
   { value: "nome-asc", label: "Nome (A a Z)" },
   { value: "nome-desc", label: "Nome (Z a A)" },
 ] as const;
@@ -364,8 +364,8 @@ export default function AltaRendaPage() {
       </section>
 
       <div className="rounded-2xl border border-border bg-card/70 backdrop-blur-md p-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 mb-4">
-          <div className="relative sm:col-span-2 lg:col-span-4">
+        <div className="flex flex-wrap items-center gap-2.5 mb-3">
+          <div className="relative flex-1 min-w-[240px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               value={query}
@@ -374,73 +374,65 @@ export default function AltaRendaPage() {
               className="pl-9"
             />
           </div>
-          <div className="sm:col-span-1 lg:col-span-2">
-            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos os status</SelectItem>
-                <SelectItem value="diamante">Aluno Diamante</SelectItem>
-                <SelectItem value="10k">Aluno 10K/mês</SelectItem>
-                <SelectItem value="potencial">Potenciais (fora da ação)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="sm:col-span-1 lg:col-span-2">
-            <Select value={contatoFilter} onValueChange={(v) => setContatoFilter(v as ContatoFilter)}>
-              <SelectTrigger>
-                <CheckSquare className="h-3.5 w-3.5 mr-1.5 text-muted-foreground shrink-0" />
-                <SelectValue placeholder="Contato 10K" />
-              </SelectTrigger>
-              <SelectContent>
-                {CONTATO_FILTER_OPTIONS.map((c) => (
-                  <SelectItem key={c.value} value={c.value}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="sm:col-span-1 lg:col-span-2">
-            <Select value={cursoFilter} onValueChange={setCursoFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Curso" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos os cursos</SelectItem>
-                {CURSO_OPTIONS.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="sm:col-span-1 lg:col-span-2">
-            <Select value={origemFilter} onValueChange={(v) => setOrigemFilter(v as OrigemFilter)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Origem" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas as origens</SelectItem>
-                {ORIGEM_OPTIONS.map((origem) => (
-                  <SelectItem key={origem} value={origem}>
-                    {origem}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
+            <SelectTrigger className="w-full sm:w-auto min-w-[185px]">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os status</SelectItem>
+              <SelectItem value="diamante">Aluno Diamante</SelectItem>
+              <SelectItem value="10k">Aluno 10K/mês</SelectItem>
+              <SelectItem value="potencial">Potenciais (fora da ação)</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={contatoFilter} onValueChange={(v) => setContatoFilter(v as ContatoFilter)}>
+            <SelectTrigger className="w-full sm:w-auto min-w-[165px]">
+              <CheckSquare className="h-3.5 w-3.5 mr-1.5 text-muted-foreground shrink-0" />
+              <SelectValue placeholder="Contato 10K" />
+            </SelectTrigger>
+            <SelectContent>
+              {CONTATO_FILTER_OPTIONS.map((c) => (
+                <SelectItem key={c.value} value={c.value}>
+                  {c.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={cursoFilter} onValueChange={setCursoFilter}>
+            <SelectTrigger className="w-full sm:w-auto min-w-[155px]">
+              <SelectValue placeholder="Curso" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os cursos</SelectItem>
+              {CURSO_OPTIONS.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={origemFilter} onValueChange={(v) => setOrigemFilter(v as OrigemFilter)}>
+            <SelectTrigger className="w-full sm:w-auto min-w-[165px]">
+              <SelectValue placeholder="Origem" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as origens</SelectItem>
+              {ORIGEM_OPTIONS.map((origem) => (
+                <SelectItem key={origem} value={origem}>
+                  {origem}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
           <div className="text-xs text-muted-foreground">
             {sortedAndFiltered.length} de {alunos.length} alunos
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Select value={periodoFilter} onValueChange={(v) => setPeriodoFilter(v as PeriodoFilter)}>
-              <SelectTrigger className="w-[210px] h-9 text-xs">
+              <SelectTrigger className="w-auto min-w-[175px] h-9 text-xs">
                 <Calendar className="h-3.5 w-3.5 mr-1.5 text-muted-foreground shrink-0" />
                 <SelectValue placeholder="Período" />
               </SelectTrigger>
@@ -453,7 +445,7 @@ export default function AltaRendaPage() {
               </SelectContent>
             </Select>
             <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
-              <SelectTrigger className="w-[210px] h-9 text-xs">
+              <SelectTrigger className="w-auto min-w-[185px] h-9 text-xs">
                 <ArrowUpDown className="h-3.5 w-3.5 mr-1.5 text-muted-foreground shrink-0" />
                 <SelectValue placeholder="Ordenar por" />
               </SelectTrigger>
@@ -475,12 +467,12 @@ export default function AltaRendaPage() {
         </div>
 
         <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th
                   onClick={toggleNameSort}
-                  className="text-left px-4 py-3 font-semibold cursor-pointer select-none hover:text-foreground transition-colors group"
+                  className="text-left px-2.5 py-2.5 font-semibold whitespace-nowrap cursor-pointer select-none hover:text-foreground transition-colors group"
                   title="Clique para ordenar por nome"
                 >
                   <div className="flex items-center gap-1.5">
@@ -494,7 +486,7 @@ export default function AltaRendaPage() {
                 </th>
                 <th
                   onClick={toggleDateSort}
-                  className="text-left px-4 py-3 font-semibold cursor-pointer select-none hover:text-foreground transition-colors group"
+                  className="text-left px-2.5 py-2.5 font-semibold whitespace-nowrap cursor-pointer select-none hover:text-foreground transition-colors group"
                   title="Clique para alternar entre mais recentes e mais antigos"
                 >
                   <div className="flex items-center gap-1.5">
@@ -506,12 +498,12 @@ export default function AltaRendaPage() {
                     )}
                   </div>
                 </th>
-                <th className="text-left px-4 py-3 font-semibold">Telefone</th>
-                <th className="text-left px-4 py-3 font-semibold hidden md:table-cell">E-mail</th>
-                <th className="text-left px-4 py-3 font-semibold hidden lg:table-cell">Curso</th>
-                <th className="text-left px-4 py-3 font-semibold">Status</th>
-                <th className="text-left px-4 py-3 font-semibold">Contato 10K</th>
-                <th className="text-left px-4 py-3 font-semibold hidden md:table-cell">Origem</th>
+                <th className="text-left px-2.5 py-2.5 font-semibold whitespace-nowrap">Telefone</th>
+                <th className="text-left px-2.5 py-2.5 font-semibold whitespace-nowrap hidden md:table-cell">E-mail</th>
+                <th className="text-left px-2.5 py-2.5 font-semibold whitespace-nowrap hidden lg:table-cell">Curso</th>
+                <th className="text-left px-2.5 py-2.5 font-semibold whitespace-nowrap">Status</th>
+                <th className="text-left px-2.5 py-2.5 font-semibold whitespace-nowrap">Contato 10K</th>
+                <th className="text-left px-2.5 py-2.5 font-semibold whitespace-nowrap hidden md:table-cell">Origem</th>
               </tr>
             </thead>
             <tbody>
@@ -531,9 +523,6 @@ export default function AltaRendaPage() {
               )}
               {sortedAndFiltered.map((a, i) => {
                 const phoneDigits = normalizePhone(a.telefone);
-                const waLink = phoneDigits
-                  ? `https://wa.me/${phoneDigits.length <= 11 ? "55" + phoneDigits : phoneDigits}`
-                  : "";
                 const meta = STATUS_META[a.status];
                 const Icon = meta.icon;
                 const d = getEffectiveDate(a, origemFilter);
@@ -545,8 +534,10 @@ export default function AltaRendaPage() {
                     key={a.contactKey || i}
                     className="border-t border-border/60 hover:bg-muted/30 transition-colors"
                   >
-                    <td className="px-4 py-3 font-medium">{a.nome || "—"}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-2.5 py-2.5 font-medium text-sm min-w-[175px] max-w-[230px]">
+                      {a.nome || "—"}
+                    </td>
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {d ? (
                         <div className="flex flex-col">
                           <span className="font-medium text-foreground/90 text-xs tabular-nums inline-flex items-center gap-1.5">
@@ -561,37 +552,37 @@ export default function AltaRendaPage() {
                         <span className="text-xs text-muted-foreground">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 tabular-nums">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {phoneDigits ? (
-                        <a
-                          href={waLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 text-primary hover:underline text-xs"
-                          title="Abrir no WhatsApp"
-                        >
-                          <Phone className="h-3.5 w-3.5" />
-                          {formatPhone(a.telefone)}
-                        </a>
+                        <span className="inline-flex items-center gap-1.5 text-xs text-foreground/90 tabular-nums">
+                          <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0 select-none" />
+                          <span className="select-text">{formatPhone(a.telefone)}</span>
+                        </span>
                       ) : (
                         <span className="text-muted-foreground text-xs">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground hidden md:table-cell truncate max-w-[240px] text-xs">
+                    <td
+                      className="px-2.5 py-2.5 text-muted-foreground hidden md:table-cell truncate max-w-[180px] xl:max-w-[230px] text-xs"
+                      title={a.email || undefined}
+                    >
                       {a.email || "—"}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell truncate max-w-[180px] text-xs">
+                    <td
+                      className="px-2.5 py-2.5 text-muted-foreground hidden lg:table-cell truncate max-w-[125px] xl:max-w-[165px] text-xs whitespace-nowrap"
+                      title={a.curso || undefined}
+                    >
                       {a.curso || "—"}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${meta.className}`}
+                        className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] px-2.5 py-0.5 rounded-full border ${meta.className}`}
                       >
-                        {Icon && <Icon className="h-3 w-3" />}
+                        {Icon && <Icon className="h-3 w-3 shrink-0" />}
                         {meta.label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {a.contatoPlanilha ? (
                         <span
                           className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
@@ -626,7 +617,7 @@ export default function AltaRendaPage() {
                         </button>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground hidden md:table-cell text-xs">
+                    <td className="px-2.5 py-2.5 text-muted-foreground hidden md:table-cell text-xs whitespace-nowrap">
                       {a.origem || "—"}
                     </td>
                   </tr>
